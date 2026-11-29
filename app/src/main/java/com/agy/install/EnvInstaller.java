@@ -2,6 +2,7 @@ package com.agy.install;
 
 import android.content.Context;
 import android.content.res.AssetManager;
+import android.os.Build;
 import android.util.Log;
 
 import com.agy.util.AssetPicker;
@@ -30,8 +31,43 @@ public final class EnvInstaller {
 
     public static boolean isInstalled(Context context) {
         File prefix = prefix(context);
+        File bash = new File(prefix, EnvPaths.BASH_REL);
         return new File(prefix, EnvPaths.MARKER).isFile()
-                && new File(prefix, EnvPaths.BASH_REL).isFile();
+                && bash.isFile()
+                && matchesPrimaryAbi(bash);
+    }
+
+    private static boolean matchesPrimaryAbi(File elfFile) {
+        if (Build.SUPPORTED_ABIS == null || Build.SUPPORTED_ABIS.length == 0 || Build.SUPPORTED_ABIS[0] == null) {
+            return true;
+        }
+        String primaryAbi = Build.SUPPORTED_ABIS[0];
+        int expectedMachine;
+        if ("x86_64".equals(primaryAbi)) {
+            expectedMachine = 62;
+        } else if ("arm64-v8a".equals(primaryAbi)) {
+            expectedMachine = 183;
+        } else {
+            return true;
+        }
+        byte[] hdr = new byte[20];
+        try (FileInputStream in = new FileInputStream(elfFile)) {
+            int off = 0;
+            while (off < hdr.length) {
+                int n = in.read(hdr, off, hdr.length - off);
+                if (n < 0) {
+                    return false;
+                }
+                off += n;
+            }
+        } catch (IOException e) {
+            return false;
+        }
+        if (hdr[0] != 0x7f || hdr[1] != 'E' || hdr[2] != 'L' || hdr[3] != 'F') {
+            return false;
+        }
+        int machine = (hdr[18] & 0xff) | ((hdr[19] & 0xff) << 8);
+        return machine == expectedMachine;
     }
 
     /** @return true when the prefix was built in this call. */

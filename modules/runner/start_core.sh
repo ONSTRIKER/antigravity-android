@@ -31,6 +31,7 @@ LOADER="$RT/bin/libloader.so"
 CORE="$RT/bin/liblanguage_server.so"
 [ -f "$CORE" ] || CORE="$RT/bin/language_server"
 LSE_COMPAT="$RT/lib/liblse_compat.so"
+SECCOMP_COMPAT="$RT/lib/libseccomp_compat.so"
 
 [ -f "$LOADER" ] || { echo "[ERROR] Loader missing: $LOADER"; exit 1; }
 [ -f "$CORE" ]   || { echo "[ERROR] Core binary missing: $CORE"; exit 1; }
@@ -118,6 +119,8 @@ CMD=(
 
 if [ -f "$LSE_COMPAT" ]; then
     CMD+=(--preload "$LSE_COMPAT")
+elif [ -f "$SECCOMP_COMPAT" ]; then
+    CMD+=(--preload "$SECCOMP_COMPAT")
 fi
 
 CMD+=(

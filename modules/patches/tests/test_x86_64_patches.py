@@ -15,17 +15,20 @@ PATCHES_ROOT = os.path.dirname(TESTS_DIR)
 sys.path.insert(0, PATCHES_ROOT)
 sys.path.insert(0, os.path.join(PATCHES_ROOT, "engine"))
 sys.path.insert(0, os.path.join(PATCHES_ROOT, "groups", "syscalls"))
+sys.path.insert(0, os.path.join(PATCHES_ROOT, "groups", "sigsys"))
 
 import elf_scanner
 import faccessat
 import fchmodat
 import pipeline
+import sigsys_handler
 
 
 def build_synthetic_x86_64_binary(
     faccessat_code: bytes = b"\x55\x48\x89\xe5\xb8\xb7\x01\x00\x00\xe8\x00\x00\x00\x00\x5d\xc3",
     fchmodat_code: bytes = b"\x55\x48\x89\xe5\xbf\xc4\x01\x00\x00\xe8\x00\x00\x00\x00\x5d\xc3",
     include_fchmodat: bool = True,
+    include_sigsys: bool = True,
 ) -> bytearray:
     """Build a valid minimal x86_64 ELF64 binary with .text, .rodata (pclntab min_lc=1), and strings."""
     buf = bytearray(8192)
@@ -73,6 +76,8 @@ def build_synthetic_x86_64_binary(
     buf[text_base + facc_off:text_base + facc_off + len(faccessat_code)] = faccessat_code
     if include_fchmodat:
         buf[text_base + fchm_off:text_base + fchm_off + len(fchmodat_code)] = fchmodat_code
+    if include_sigsys:
+        buf[text_base + 0x300:text_base + 0x300 + len(sigsys_handler.TARGET)] = sigsys_handler.TARGET
 
     # Populate strings in .rodata (0x1800..0x1900)
     rodata = 0x1800
@@ -188,6 +193,7 @@ class TestX8664Patches(unittest.TestCase):
         self.assertEqual(statuses["crash_suppressor"], "skipped_arm64_only")
         self.assertEqual(statuses["faccessat"], "patched")
         self.assertEqual(statuses["fchmodat"], "patched")
+        self.assertEqual(statuses["sigsys"], "patched")
         self.assertEqual(statuses["resolv_redirect"], "patched")
         self.assertEqual(statuses["pty_shell"], "patched")
 
@@ -197,12 +203,31 @@ class TestX8664Patches(unittest.TestCase):
         self.assertNotIn(b"\xb8\xb7\x01\x00\x00", patched)
         self.assertIn(b"\xbf\x0c\x01\x00\x00", patched)
         self.assertNotIn(b"\xbf\xc4\x01\x00\x00", patched)
+        self.assertIn(sigsys_handler.REPLACEMENT, patched)
+        self.assertNotIn(sigsys_handler.TARGET, patched)
         self.assertIn(b"etc//resolv.conf", patched)
         self.assertIn(b"/bin///sh", patched)
 
         # Verify & idempotency
         self.assertTrue(pipeline.run_pipeline(bin_path, verify=True, allow_missing=False))
         self.assertTrue(pipeline.run_pipeline(bin_path, dry_run=False, allow_missing=False))
+
+    def test_05_sigsys_handler_x86_64(self):
+        buf = bytearray(sigsys_handler.TARGET)
+        self.assertEqual(len(sigsys_handler.TARGET), len(sigsys_handler.REPLACEMENT))
+
+        ok, info = sigsys_handler.apply(buf)
+        self.assertTrue(ok)
+        self.assertEqual(info["status"], "patched")
+        self.assertEqual(bytes(buf), sigsys_handler.REPLACEMENT)
+
+        ok_verify, info_verify = sigsys_handler.apply(buf, verify=True)
+        self.assertTrue(ok_verify)
+        self.assertEqual(info_verify["status"], "verified")
+
+        ok_again, info_again = sigsys_handler.apply(buf)
+        self.assertTrue(ok_again)
+        self.assertEqual(info_again["status"], "already_patched")
 
 
 if __name__ == "__main__":

@@ -83,7 +83,9 @@ def prepare(dest_runtime_dir: str = DEFAULT_DEST, no_bypass: bool = False, arch:
             elif os.path.isfile(cached_sha_file):
                 with open(cached_sha_file, "r", encoding="utf-8") as sf:
                     recorded = sf.read().strip().lower()
-                if recorded == cached_sha:
+                if recorded == cached_sha and pipeline.run_pipeline(
+                    cached_patched, dry_run=False, verify=True, allow_missing=False, skip_gates=no_bypass
+                ):
                     cache_valid = True
 
             if cache_valid:

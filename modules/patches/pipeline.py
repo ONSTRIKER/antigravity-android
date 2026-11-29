@@ -13,6 +13,7 @@ sys.path.insert(0, os.path.join(SCRIPT_DIR, "engine"))
 sys.path.insert(0, os.path.join(SCRIPT_DIR, "groups", "gates"))
 sys.path.insert(0, os.path.join(SCRIPT_DIR, "groups", "syscalls"))
 sys.path.insert(0, os.path.join(SCRIPT_DIR, "groups", "sigill"))
+sys.path.insert(0, os.path.join(SCRIPT_DIR, "groups", "sigsys"))
 sys.path.insert(0, os.path.join(SCRIPT_DIR, "groups", "resolv"))
 sys.path.insert(0, os.path.join(SCRIPT_DIR, "groups", "failfast"))
 sys.path.insert(0, os.path.join(SCRIPT_DIR, "groups", "pty_shell"))
@@ -23,6 +24,7 @@ import enterprise_auth
 import faccessat
 import fchmodat
 import sigill_handler
+import sigsys_handler
 import resolv_redirect
 import crash_suppressor
 import pty_shell
@@ -34,6 +36,7 @@ ACTIVE_MODULES = [
     faccessat,
     fchmodat,
     sigill_handler,
+    sigsys_handler,
     resolv_redirect,
     crash_suppressor,
     pty_shell
@@ -44,6 +47,10 @@ ARM64_ONLY_MODULES = frozenset((
     "crash_suppressor",
     "cli_gate",
     "enterprise_auth",
+))
+
+X86_64_ONLY_MODULES = frozenset((
+    "sigsys_handler",
 ))
 
 def sha256_bytes(b: bytes) -> str:
@@ -79,6 +86,10 @@ def run_pipeline(target_path: str, verify: bool = False, dry_run: bool = False, 
         if arch == "x86_64" and mod_name in ARM64_ONLY_MODULES:
             print(f"  [SKIP] {mod_name:<20}: arm64-only (arch=x86_64)")
             group_results.append({"name": mod_name, "status": "skipped_arm64_only"})
+            continue
+        if arch != "x86_64" and mod_name in X86_64_ONLY_MODULES:
+            print(f"  [SKIP] {mod_name:<20}: x86_64-only (arch={arch or 'unknown'})")
+            group_results.append({"name": mod_name, "status": "skipped_x86_64_only"})
             continue
         if skip_gates and mod_name in ("cli_gate", "enterprise_auth"):
             print(f"  [SKIP] {mod_name:<20}: bypass disabled")

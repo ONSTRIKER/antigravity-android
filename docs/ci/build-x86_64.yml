@@ -44,7 +44,7 @@ jobs:
       - name: Install Android Build Tools & System Utilities
         run: |
           sudo apt-get update
-          sudo apt-get install -y aapt zipalign apksigner file zip unzip gzip binutils
+          sudo apt-get install -y aapt zipalign apksigner file zip unzip gzip binutils clang lld dpkg
 
       - name: Prepare Android SDK Tools & Debug Keystore
         run: |
@@ -116,8 +116,28 @@ jobs:
           chmod 755 tmp_x86_64/pkg/language_server
           tar -czf tmp_x86_64/language_server.tar.gz -C tmp_x86_64/pkg language_server
 
-          echo "[CI] Collecting x86_64 glibc shared libraries..."
-          cp -L /lib64/ld-linux-x86-64.so.2 tmp_x86_64/glibc/ld-linux-x86-64.so.2
+          echo "[CI] Downloading Android-seccomp-safe termux-glibc x86_64 libraries..."
+          python3 - <<'PY'
+          import os, re, subprocess, urllib.request
+          os.makedirs("tmp_x86_64/tglibc_debs", exist_ok=True)
+          os.makedirs("tmp_x86_64/tglibc_root", exist_ok=True)
+          base = "https://packages-cf.termux.dev/apt/termux-glibc"
+          req = urllib.request.Request(f"{base}/dists/glibc/stable/binary-x86_64/Packages", headers={"User-Agent": "curl/8.5.0"})
+          raw = urllib.request.urlopen(req, timeout=30).read().decode("utf-8", "replace")
+          for stanza in raw.split("\n\n"):
+              m_pkg = re.search(r"^Package:\s*(\S+)", stanza, re.M)
+              if not m_pkg or m_pkg.group(1) not in ("glibc", "gcc-libs-glibc"):
+                  continue
+              m_fn = re.search(r"^Filename:\s*(\S+)", stanza, re.M)
+              url = f"{base}/{m_fn.group(1)}"
+              deb = os.path.join("tmp_x86_64/tglibc_debs", f"{m_pkg.group(1)}.deb")
+              subprocess.check_call(["curl", "-fsSL", "-o", deb, url])
+              subprocess.check_call(["dpkg-deb", "-x", deb, "tmp_x86_64/tglibc_root"])
+          PY
+
+          GLIBC_LIB="$(dirname "$(find tmp_x86_64/tglibc_root -name "libc.so.6" | head -n 1)")"
+          LOADER_BIN="$(find tmp_x86_64/tglibc_root -name "ld-linux-x86-64.so.2" | head -n 1)"
+          cp -L "$LOADER_BIN" tmp_x86_64/glibc/ld-linux-x86-64.so.2
 
           GLIBC_LIBS=(
             libc.so.6
@@ -131,39 +151,19 @@ jobs:
             libgcc_s.so.1
           )
           for libname in "${GLIBC_LIBS[@]}"; do
-            found_lib=""
-            for dir in /lib/x86_64-linux-gnu /usr/lib/x86_64-linux-gnu /lib64 /usr/lib64; do
-              if [ -e "$dir/$libname" ]; then
-                found_lib="$dir/$libname"
-                break
-              fi
-            done
-            if [ -n "$found_lib" ]; then
-              cp -L "$found_lib" "tmp_x86_64/glibc/$libname"
+            if [ -e "$GLIBC_LIB/$libname" ]; then
+              cp -L "$GLIBC_LIB/$libname" "tmp_x86_64/glibc/$libname"
             else
-              echo "[CI] Note: $libname not present as standalone file (likely merged into libc.so.6 on this glibc)"
+              echo "[FATAL] Expected shared library missing from termux-glibc: $libname" >&2
+              exit 1
             fi
           done
 
-          while IFS= read -r line; do
-            if [[ "$line" == *"not found"* ]]; then
-              echo "[FATAL] Missing shared library from ldd: $line" >&2
-              exit 1
-            fi
-            if [[ "$line" == *"linux-vdso"* ]]; then
-              continue
-            fi
-            if [[ "$line" =~ =\>[[:space:]]+(/[^[:space:]]+) ]]; then
-              libpath="${BASH_REMATCH[1]}"
-              bname="$(basename "$libpath")"
-              if [ ! -f "tmp_x86_64/glibc/$bname" ]; then
-                cp -L "$libpath" "tmp_x86_64/glibc/$bname"
-                echo "  + Added ldd dependency: $bname ($libpath)"
-              fi
-            fi
-          done < <(ldd "$LS_BIN")
+          python3 modules/core/shims/seccomp/patch_ld_linux_x86_64.py tmp_x86_64/glibc/ld-linux-x86-64.so.2
+          bash modules/core/shims/seccomp/build_seccomp_compat.sh tmp_x86_64/glibc/libseccomp_compat.so
 
           test -f tmp_x86_64/glibc/ld-linux-x86-64.so.2
+          test -f tmp_x86_64/glibc/libseccomp_compat.so
           test -f tmp_x86_64/glibc/libc.so.6
           cp -f modules/core/glibc/etc/* tmp_x86_64/glibc/etc/
           ls -lh tmp_x86_64/glibc/
@@ -321,6 +321,7 @@ jobs:
           file tmp_x86_64/apk_check/assets/runtime/bin/libloader.so | grep -q "x86-64"
           file tmp_x86_64/apk_check/assets/runtime/bin/liblanguage_server.so | grep -q "x86-64"
           test -f tmp_x86_64/apk_check/assets/runtime/bin/ld-linux-x86-64.so.2
+          test -f tmp_x86_64/apk_check/assets/runtime/lib/libseccomp_compat.so
           test ! -f tmp_x86_64/apk_check/assets/runtime/lib/liblse_compat.so
           test ! -f tmp_x86_64/apk_check/assets/env/overlay/lib/libtermux-exec.so
           grep -q "PKG_ARCH=x86_64" tmp_x86_64/apk_check/assets/env/overlay/etc/pkg/repo.conf
@@ -336,6 +337,7 @@ jobs:
           HELP_OUT="$(env -u LD_LIBRARY_PATH -u LD_PRELOAD \
             tmp_x86_64/apk_check/assets/runtime/bin/libloader.so \
             --library-path tmp_x86_64/apk_check/assets/runtime/lib \
+            --preload tmp_x86_64/apk_check/assets/runtime/lib/libseccomp_compat.so \
             tmp_x86_64/apk_check/assets/runtime/bin/liblanguage_server.so --help 2>&1)"
           HELP_RC=$?
           set -e
@@ -361,6 +363,7 @@ jobs:
             SSL_CERT_FILE="$PWD/tmp_x86_64/apk_check/assets/runtime/certs/ca-certificates.crt" \
             "$PWD/tmp_x86_64/apk_check/assets/runtime/bin/libloader.so" \
             --library-path "$PWD/tmp_x86_64/apk_check/assets/runtime/lib" \
+            --preload "$PWD/tmp_x86_64/apk_check/assets/runtime/lib/libseccomp_compat.so" \
             "$PWD/tmp_x86_64/apk_check/assets/runtime/bin/liblanguage_server.so" \
             --standalone \
             --override_ide_name antigravity \

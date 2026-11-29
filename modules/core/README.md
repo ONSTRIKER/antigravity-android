@@ -58,9 +58,10 @@ modules/core/
 ├── seed/                       # Начальное состояние и инструкции
 │   ├── AGENTS.md               # Системный промпт и правила окружения
 │   └── *.pbtxt                 # Начальные protobuf-состояния онбординга
-├── shims/                      # Системные и браузерные заглушки
+├── shims/                      # Системные, браузерные и совместимости шимы
 │   ├── browser/                # xdg-open и браузерные делегаторы (chrome, open, etc.)
 │   ├── privilege/              # rish.sh (интерфейс к Shizuku ADB-оболочке)
+│   ├── seccomp/                # x86_64 libseccomp_compat.so и патчер ld-linux (__access)
 │   └── system/                 # open_helper.sh, xdg_open.sh (URL-диспетчер)
 └── tests/                      # Модульные тесты
     ├── test_extractor.py       # Тесты распаковки и archive_detector
