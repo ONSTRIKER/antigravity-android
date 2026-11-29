@@ -27,6 +27,7 @@ CSRF_TOKEN="test-csrf-token-12345"
 
 LOADER="$RT/bin/libloader.so"
 [ -f "$LOADER" ] || LOADER="$RT/bin/ld-linux-aarch64.so.1"
+[ -f "$LOADER" ] || LOADER="$RT/bin/ld-linux-x86-64.so.2"
 CORE="$RT/bin/liblanguage_server.so"
 [ -f "$CORE" ] || CORE="$RT/bin/language_server"
 LSE_COMPAT="$RT/lib/liblse_compat.so"

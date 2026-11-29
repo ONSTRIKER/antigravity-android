@@ -59,5 +59,42 @@ class TestPclntabScanner(unittest.TestCase):
         self.assertIsNone(not_found)
         self.assertIsNone(pcln["_cache"]["non.existent.func"])
 
+    def test_03_find_pclntab_min_lc_1_and_4(self):
+        import struct
+
+        def make_buf(min_lc: int) -> bytearray:
+            buf = bytearray(2048)
+            pos = 512
+            magic = struct.unpack("<I", b"\xf1\xff\xff\xff")[0]
+            struct.pack_into(
+                "<IBBBBQQQQQQQQ",
+                buf,
+                pos,
+                magic,
+                0,
+                0,
+                min_lc,
+                8,   # ptr_size
+                2,   # nfunc
+                1,   # nfiles
+                0,   # textStart
+                200, # funcname_off
+                250, # cu_off
+                300, # filetab_off
+                350, # pctab_off
+                400, # pcln_off
+            )
+            return buf
+
+        p1 = pclntab_scanner.find_pclntab(make_buf(1), 0, 2048)
+        self.assertIsNotNone(p1)
+        self.assertEqual(p1["nfunc"], 2)
+
+        p4 = pclntab_scanner.find_pclntab(make_buf(4), 0, 2048)
+        self.assertIsNotNone(p4)
+        self.assertEqual(p4["nfunc"], 2)
+
+        self.assertIsNone(pclntab_scanner.find_pclntab(make_buf(2), 0, 2048))
+
 if __name__ == "__main__":
     unittest.main()

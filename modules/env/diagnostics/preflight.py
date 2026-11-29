@@ -20,6 +20,8 @@ def run_preflight(app_root: Optional[str] = None, min_mb_free: int = 250) -> Dic
 
     arch = platform.machine().lower()
     is_aarch64 = arch in ("aarch64", "arm64")
+    is_x86_64 = arch in ("x86_64", "amd64")
+    is_supported_arch = is_aarch64 or is_x86_64
     
     # Check free disk space
     free_mb = 0
@@ -33,12 +35,14 @@ def run_preflight(app_root: Optional[str] = None, min_mb_free: int = 250) -> Dic
     space_ok = free_mb >= min_mb_free
     write_ok = os.access(app_root, os.W_OK) if os.path.exists(app_root) else False
 
-    ok = is_aarch64 and space_ok and write_ok
+    ok = is_supported_arch and space_ok and write_ok
 
     return {
         "ok": ok,
         "arch": arch,
         "is_aarch64": is_aarch64,
+        "is_x86_64": is_x86_64,
+        "is_supported_arch": is_supported_arch,
         "free_disk_mb": free_mb,
         "space_ok": space_ok,
         "write_ok": write_ok,

@@ -49,6 +49,10 @@ db_sync_dpkg() {
     local status="${PREFIX}/var/lib/dpkg/status"
     [ -f "$status" ] || return 0
     ensure_dirs
+    local default_arch="aarch64"
+    case "${TARGET_ARCH:-$(uname -m 2>/dev/null)}" in
+        x86_64|amd64) default_arch="x86_64" ;;
+    esac
     local pkg="" ver="" arch=""
     while IFS= read -r line || [ -n "$line" ]; do
         case "$line" in
@@ -57,7 +61,7 @@ db_sync_dpkg() {
             Architecture:*) arch="${line#Architecture: }"; arch="$(printf '%s' "$arch" | tr -d ' \r\n\t')" ;;
             Status:*installed)
                 if [ -n "$pkg" ] && [ -n "$ver" ] && ! db_exists "$pkg"; then
-                    db_put "$pkg" "$ver" "${arch:-aarch64}" </dev/null
+                    db_put "$pkg" "$ver" "${arch:-$default_arch}" </dev/null
                 fi
                 ;;
             "") pkg=""; ver=""; arch="" ;;

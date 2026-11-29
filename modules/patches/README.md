@@ -1,6 +1,6 @@
 # Antigravity Core Binary Patcher (`modules/patches`)
 
-Модуль точечного бинарного патчинга ядра Antigravity (`language_server`) под архитектуру **Android ARM64 (aarch64)**. Обеспечивает обход платформенных ограничений (Android seccomp, Bionic libc, отсутствие LSE atomics на ARMv8.0-A) и интеграцию с runtime-окружением.
+Модуль точечного бинарного патчинга ядра Antigravity (`language_server`) под архитектуры **Android ARM64 (`aarch64`)** и **Intel `x86_64`**. Обеспечивает обход платформенных ограничений (Android seccomp, Bionic libc, отсутствие LSE atomics на ARMv8.0-A) и интеграцию с runtime-окружением.
 
 ---
 
@@ -39,11 +39,11 @@ modules/patches/
 |---|---|---|---|
 | **gates** | `cli_gate` | `ldrb w1, [x0,#8]` в проверке CLI gate | Заменяется на `mov w1, #1` (`21 00 80 52`) |
 | **gates** | `enterprise_auth` | `EnterpriseAuthValidator.Validate` | Принудительная установка флага валидности |
-| **syscalls** | `faccessat` | `syscall.faccessat2` (sys_439: `0xd28036e0`) | Ретаргетинг на `faccessat` (sys_48: `0xd2800600`) |
-| **syscalls** | `fchmodat` | `syscall.fchmodat2` (sys_452: `0xd2803880`) | Ретаргетинг на `fchmodat` (sys_53: `0xd28006a0`) |
-| **sigill** | `sigill_handler` | Вызов `rt_sigaction` в рантайме Go | Игнорирование сигнала `SIGILL` (4) для сохранения обработчика `liblse_compat.so` |
+| **syscalls** | `faccessat` | `syscall.faccessat2` (`aarch64`: sys_439 `0xd28036e0`; `x86_64`: sys_439 `mov eax/edi`) | Ретаргетинг на `faccessat` (`aarch64`: sys_48; `x86_64`: sys_269) |
+| **syscalls** | `fchmodat` | `syscall.fchmodat2` (`aarch64`: sys_452 `0xd2803880`; `x86_64`: sys_452 `mov eax/edi`) | Ретаргетинг на `fchmodat` (`aarch64`: sys_53; `x86_64`: sys_268) |
+| **sigill** | `sigill_handler` | Вызов `rt_sigaction` в рантайме Go (`aarch64` only) | Игнорирование сигнала `SIGILL` (4) для сохранения обработчика `liblse_compat.so` (пропускается на `x86_64`) |
 | **resolv** | `resolv_redirect` | Строка `/etc/resolv.conf` (16 байт) | Замена на `etc//resolv.conf` без изменения длины |
-| **failfast** | `crash_suppressor` | ARMv8.0-A CPU feature check (`0x7701180`) & preinit atomic (`0x7765c60`) | Branch `b +0x64` в обход проверки LSE/CRC/AES и замена `ldaddal` на `ldr`/`str` для полной совместимости с процессорами ARMv8.0-A (Snapdragon 660 и др., без аппаратного LSE) |
+| **failfast** | `crash_suppressor` | ARMv8.0-A CPU feature check (`0x7701180`) & preinit atomic (`0x7765c60`) (`aarch64` only) | Branch `b +0x64` в обход проверки LSE/CRC/AES и замена `ldaddal` на `ldr`/`str` (пропускается на `x86_64`) |
 
 ---
 

@@ -140,6 +140,9 @@ flowchart TD
 # Стандартная сборка релизного APK (dist/antigravity.apk, порт 45157):
 bash modules/builder/build_apk.sh
 
+# Сборка релизного APK под Intel x86_64 (dist/antigravity-x86_64.apk):
+TARGET_ARCH=x86_64 bash modules/builder/build_apk.sh --arch x86_64
+
 # Сборка релизной версии с обходом проверок (dist/antigravity-region-bypass.apk, порт 45157):
 bash modules/builder/build_apk.sh --region-bypass
 

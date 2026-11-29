@@ -6,15 +6,31 @@ from typing import List, Tuple, Optional, Union
 
 ELF_MAGIC = b"\x7fELF"
 EM_AARCH64 = 183
+EM_X86_64 = 62
+SUPPORTED_MACHINES = {
+    EM_AARCH64: "aarch64",
+    EM_X86_64: "x86_64",
+}
+
+def get_elf_arch(data: Union[bytes, bytearray, memoryview], base: int = 0) -> Optional[str]:
+    if base < 0 or base + 64 > len(data):
+        return None
+    if data[base:base + 4] != ELF_MAGIC or data[base + 4] != 2 or data[base + 5] != 1:
+        return None
+    e_type = struct.unpack_from("<H", data, base + 16)[0]
+    if e_type not in (2, 3):
+        return None
+    e_machine = struct.unpack_from("<H", data, base + 18)[0]
+    return SUPPORTED_MACHINES.get(e_machine)
 
 def is_valid_elf64(data: Union[bytes, bytearray, memoryview], base: int) -> bool:
-    if base + 64 > len(data):
+    if base < 0 or base + 64 > len(data):
         return False
     if data[base:base + 4] != ELF_MAGIC or data[base + 4] != 2 or data[base + 5] != 1:
         return False
     e_type = struct.unpack_from("<H", data, base + 16)[0]
     e_machine = struct.unpack_from("<H", data, base + 18)[0]
-    if e_machine != EM_AARCH64 or e_type not in (2, 3):
+    if e_machine not in SUPPORTED_MACHINES or e_type not in (2, 3):
         return False
 
     e_phoff = struct.unpack_from("<Q", data, base + 32)[0]

@@ -67,6 +67,17 @@ class TestBuilder(unittest.TestCase):
         self.assertTrue(os.path.isfile(os.path.join(build_dir, "gen", "com", "agy", "BuildConfig.java")))
         self.assertTrue(os.path.isfile(os.path.join(build_dir, "AndroidManifest.xml")))
 
+        # Test CORE_VERSION env override
+        build_dir_v = os.path.join(self.tmp_dir, "build_ver")
+        res_v = subprocess.run(
+            [sys.executable, os.path.join(BUILDER_DIR, "01_gen_config.py"), build_dir_v],
+            capture_output=True, text=True, cwd=project_root,
+            env={**os.environ, "CORE_VERSION": "2.36.0"},
+        )
+        self.assertEqual(res_v.returncode, 0, res_v.stderr)
+        with open(os.path.join(build_dir_v, "gen", "com", "agy", "BuildConfig.java"), "r", encoding="utf-8") as bf:
+            self.assertIn('CORE_VERSION = "2.36.0"', bf.read())
+
     def test_02_r_java_overlay_and_dedup(self):
         import subprocess
         project_root = os.path.abspath(os.path.join(BUILDER_DIR, "..", ".."))

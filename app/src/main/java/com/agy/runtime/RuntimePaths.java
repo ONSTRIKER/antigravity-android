@@ -1,11 +1,20 @@
 package com.agy.runtime;
 
 import android.content.Context;
+import android.os.Build;
 
 import java.io.File;
 
 /** Resolves the app-private runtime/web/user-state directories and asset names. */
 public final class RuntimePaths {
+
+    /** Returns true when the device's primary ABI is 32- or 64-bit ARM. */
+    public static boolean isArmAbi() {
+        return Build.SUPPORTED_ABIS != null
+                && Build.SUPPORTED_ABIS.length > 0
+                && Build.SUPPORTED_ABIS[0] != null
+                && Build.SUPPORTED_ABIS[0].startsWith("arm");
+    }
 
     public static final String RUNTIME_ASSET = "runtime";
     public static final String WEB_ASSET = "web";

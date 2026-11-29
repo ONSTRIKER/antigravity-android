@@ -8,6 +8,7 @@ Validates:
 4. Complete runtime directory assembly
 5. Cryptographic manifest generation and verification
 """
+import argparse
 import sys
 import os
 import tempfile
@@ -28,23 +29,32 @@ import checksum_checker
 import assemble
 import manifest_verifier
 
-def run_pipeline():
+PRISTINE_AARCH64_ARCHIVE_SHA = "ad26522bf8d1311152dabeb88d8a4f790e88c4485e114a6b2a2ab50b1d815c37"
+
+
+def run_pipeline(arch: str = None):
+    resolved_arch = assemble.normalize_arch(arch)
+    archive_path = os.environ.get("AGY_CORE_ARCHIVE") or os.path.join(CORE_DIR, "pristine", "language_server.tar.gz")
+    glibc_dir = os.environ.get("AGY_GLIBC_DIR") or os.path.join(CORE_DIR, "glibc")
+    loader_name = assemble.loader_name_for_arch(resolved_arch)
+
     print("=" * 60)
-    print("  ANTIGRAVITY NEW CORE VERIFICATION PIPELINE (v2.35.2)")
+    print(f"  ANTIGRAVITY NEW CORE VERIFICATION PIPELINE ({resolved_arch})")
     print("=" * 60)
 
     # 1. Check specs
     print("\n[Step 1/5] Verifying Core Specs and Archive Hash...")
-    archive_path = os.path.join(CORE_DIR, "pristine", "language_server.tar.gz")
     assert os.path.isfile(archive_path), f"Missing archive: {archive_path}"
-    
-    expected_archive_sha = "ad26522bf8d1311152dabeb88d8a4f790e88c4485e114a6b2a2ab50b1d815c37"
-    checksum_checker.verify_checksum(archive_path, expected_archive_sha)
-    print("  [OK] Pristine archive SHA-256 match confirmed.")
+
+    if resolved_arch == "aarch64" and not os.environ.get("AGY_CORE_ARCHIVE"):
+        checksum_checker.verify_checksum(archive_path, PRISTINE_AARCH64_ARCHIVE_SHA)
+        print("  [OK] Pristine archive SHA-256 match confirmed.")
+    else:
+        print(f"  [OK] Using core archive override ({resolved_arch}): {archive_path}")
 
     # Detect archive format
     fmt = archive_detector.detect_type(archive_path)
-    assert fmt == "tar_gz", f"Unexpected archive format: {fmt}"
+    assert fmt in ("tar_gz", "elf"), f"Unexpected archive format: {fmt}"
     print(f"  [OK] Archive format detected: {fmt}")
 
     # 2. Extract into isolated sandbox
@@ -57,26 +67,28 @@ def run_pipeline():
         print(f"  [OK] Extracted core binary: {size_bytes:,} bytes")
 
         # 3. ELF & Architecture Validation
-        print("\n[Step 3/5] Validating ELF headers and AArch64 ABI...")
+        print(f"\n[Step 3/5] Validating ELF headers and {resolved_arch} ABI...")
         elf_header.validate_elf_header(staged_bin)
         print("  [OK] ELF Magic: valid 64-bit Little-Endian")
 
-        elf_arch.validate_aarch64(staged_bin)
-        print("  [OK] Architecture: AArch64 (ARM64)")
+        elf_arch.validate_arch(staged_bin, resolved_arch)
+        print(f"  [OK] Architecture: {resolved_arch}")
 
         elf_type = elf_compat.validate_executable_type(staged_bin)
         print(f"  [OK] Executable Type: {elf_type}")
 
         # Validate loader
-        loader_path = os.path.join(CORE_DIR, "glibc", "ld-linux-aarch64.so.1")
+        loader_path = os.path.join(glibc_dir, loader_name)
         elf_header.validate_elf_header(loader_path)
-        elf_arch.validate_aarch64(loader_path)
-        print("  [OK] Loader (ld-linux-aarch64.so.1): valid AArch64 dynamic linker")
+        elf_arch.validate_arch(loader_path, resolved_arch)
+        print(f"  [OK] Loader ({loader_name}): valid {resolved_arch} dynamic linker")
 
         # 4. Assemble runtime
         print("\n[Step 4/5] Assembling full runtime package in sandbox...")
         rt_out = os.path.join(tmp_dir, "assets", "runtime")
-        manifest = assemble.assemble_runtime(staged_bin, CORE_DIR, rt_out, dry_run=False)
+        manifest = assemble.assemble_runtime(
+            staged_bin, CORE_DIR, rt_out, dry_run=False, arch=resolved_arch, glibc_dir=glibc_dir
+        )
         total_files = len(manifest["files"])
         print(f"  [OK] Assembled runtime with {total_files} tracked components.")
 
@@ -95,8 +107,11 @@ def run_pipeline():
         shutil.rmtree(tmp_dir, ignore_errors=True)
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Verify Antigravity core module pipeline.")
+    parser.add_argument("--arch", default=None, help="Target architecture (aarch64|x86_64)")
+    args = parser.parse_args()
     try:
-        run_pipeline()
+        run_pipeline(arch=args.arch)
         sys.exit(0)
     except Exception as e:
         print(f"\n[FATAL] Pipeline failed: {e}", file=sys.stderr)

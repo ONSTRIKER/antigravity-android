@@ -21,6 +21,7 @@ export LC_ALL=C.UTF-8
 
 export FAST_BUILD=0
 export DEV_MODE=0
+export TARGET_ARCH="${TARGET_ARCH:-aarch64}"
 export NO_BYPASS="${NO_BYPASS:-1}"
 if [ "${REGION_BYPASS:-0}" = "1" ] || [ "${BYPASS:-0}" = "1" ]; then export NO_BYPASS=0; fi
 if [ "${SKIP_GATES:-0}" = "1" ]; then export NO_BYPASS=1; fi
@@ -35,6 +36,14 @@ while [ $# -gt 0 ]; do
             ;;
         --dev|-d)
             export DEV_MODE=1
+            shift
+            ;;
+        --arch)
+            export TARGET_ARCH="$2"
+            shift 2
+            ;;
+        --arch=*)
+            export TARGET_ARCH="${1#--arch=}"
             shift
             ;;
         --bypass|--region-bypass)
@@ -60,26 +69,41 @@ while [ $# -gt 0 ]; do
     esac
 done
 
+case "$TARGET_ARCH" in
+    aarch64|arm64)
+        export TARGET_ARCH="aarch64"
+        ARCH_SUFFIX=""
+        ;;
+    x86_64|x86-64|amd64|x64)
+        export TARGET_ARCH="x86_64"
+        ARCH_SUFFIX="-x86_64"
+        ;;
+    *)
+        echo "[ERROR] Unsupported --arch: $TARGET_ARCH (expected aarch64 or x86_64)" >&2
+        exit 1
+        ;;
+esac
+
 BASE_PREFIX="${CUSTOM_PREFIX:-antigravity}"
 
 if [ -n "$CUSTOM_OUT" ]; then
     OUT_APK="$CUSTOM_OUT"
-    EDITION_LABEL="CUSTOM OUTPUT ($OUT_APK)"
+    EDITION_LABEL="CUSTOM OUTPUT ($OUT_APK, $TARGET_ARCH)"
 elif [ "$DEV_MODE" = "1" ]; then
     if [ "$NO_BYPASS" = "0" ]; then
-        OUT_APK="$DIST_DIR/${BASE_PREFIX}-dev-region-bypass.apk"
-        EDITION_LABEL="DEV EDITION WITH REGION BYPASS (com.agy.dev, port 45158, debuggable)"
+        OUT_APK="$DIST_DIR/${BASE_PREFIX}-dev-region-bypass${ARCH_SUFFIX}.apk"
+        EDITION_LABEL="DEV EDITION WITH REGION BYPASS ($TARGET_ARCH, com.agy.dev, port 45158, debuggable)"
     else
-        OUT_APK="$DIST_DIR/${BASE_PREFIX}-dev.apk"
-        EDITION_LABEL="DEV EDITION STANDARD (com.agy.dev, port 45158, debuggable, standard gates)"
+        OUT_APK="$DIST_DIR/${BASE_PREFIX}-dev${ARCH_SUFFIX}.apk"
+        EDITION_LABEL="DEV EDITION STANDARD ($TARGET_ARCH, com.agy.dev, port 45158, debuggable, standard gates)"
     fi
 else
     if [ "$NO_BYPASS" = "0" ]; then
-        OUT_APK="$DIST_DIR/${BASE_PREFIX}-region-bypass.apk"
-        EDITION_LABEL="RELEASE EDITION WITH REGION BYPASS (com.agy, port 45157, with account eligibility bypass)"
+        OUT_APK="$DIST_DIR/${BASE_PREFIX}-region-bypass${ARCH_SUFFIX}.apk"
+        EDITION_LABEL="RELEASE EDITION WITH REGION BYPASS ($TARGET_ARCH, com.agy, port 45157, with account eligibility bypass)"
     else
-        OUT_APK="$DIST_DIR/${BASE_PREFIX}.apk"
-        EDITION_LABEL="RELEASE EDITION STANDARD (com.agy, port 45157, original gates)"
+        OUT_APK="$DIST_DIR/${BASE_PREFIX}${ARCH_SUFFIX}.apk"
+        EDITION_LABEL="RELEASE EDITION STANDARD ($TARGET_ARCH, com.agy, port 45157, original gates)"
     fi
 fi
 
@@ -126,7 +150,7 @@ bash "$SCRIPT_DIR/04_dex.sh" "$BUILD_DIR/dex" "$BUILD_DIR/obj" "$TOOLS_DIR/r8.ja
 
 # Phase 05: Stage Assets
 echo -e "\n>>> [5/8] Staging Runtime and Web Assets..."
-STAGE_FLAGS=()
+STAGE_FLAGS=(--arch "$TARGET_ARCH")
 if [ "$NO_BYPASS" = "1" ]; then
     STAGE_FLAGS+=(--no-bypass)
 else

@@ -114,7 +114,7 @@ public final class RuntimeManager {
         cmd.add(loader.getAbsolutePath());
         cmd.add("--library-path");
         cmd.add(lib.getAbsolutePath());
-        if (lseCompat.isFile()) {
+        if (RuntimePaths.isArmAbi() && lseCompat.isFile()) {
             cmd.add("--preload");
             cmd.add(lseCompat.getAbsolutePath());
         }

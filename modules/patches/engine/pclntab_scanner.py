@@ -28,7 +28,7 @@ def find_pclntab(data: Union[bytes, bytearray, memoryview], base: int, region_en
                     ft = pos + funcname_off
                     pt = pos + pcln_off
                     if (
-                        min_lc == 4
+                        min_lc in (1, 4)
                         and ptr_size == 8
                         and 1 <= nfunc <= 1000000
                         and base <= ft < region_end

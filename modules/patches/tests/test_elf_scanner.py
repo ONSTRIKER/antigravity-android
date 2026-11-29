@@ -14,16 +14,16 @@ sys.path.insert(0, os.path.join(PATCHES_ROOT, "engine"))
 import elf_scanner
 
 class TestElfScanner(unittest.TestCase):
-    def _create_minimal_elf(self, stripped: bool = False, bad_shstr: bool = False) -> bytearray:
+    def _create_minimal_elf(self, stripped: bool = False, bad_shstr: bool = False, e_machine: int = 183) -> bytearray:
         buf = bytearray(1024)
         # e_ident
         buf[0:4] = elf_scanner.ELF_MAGIC
         buf[4] = 2  # ELFCLASS64
         buf[5] = 1  # ELFDATA2LSB
         buf[6] = 1  # EV_CURRENT
-        # e_type = 2 (ET_EXEC), e_machine = 183 (EM_AARCH64)
+        # e_type = 2 (ET_EXEC), e_machine = 183 (EM_AARCH64) or 62 (EM_X86_64)
         struct.pack_into("<H", buf, 16, 2)
-        struct.pack_into("<H", buf, 18, 183)
+        struct.pack_into("<H", buf, 18, e_machine)
 
         # Program headers: e_phoff = 64, e_phentsize = 56, e_phnum = 1
         struct.pack_into("<Q", buf, 32, 64)
@@ -95,6 +95,21 @@ class TestElfScanner(unittest.TestCase):
         buf = self._create_minimal_elf(stripped=False)
         bases = elf_scanner.find_elf_headers(buf)
         self.assertEqual(bases, [0])
+
+    def test_05_x86_64_and_get_elf_arch(self):
+        arm_buf = self._create_minimal_elf(e_machine=elf_scanner.EM_AARCH64)
+        x64_buf = self._create_minimal_elf(e_machine=elf_scanner.EM_X86_64)
+        bad_buf = self._create_minimal_elf(e_machine=3)  # EM_386 unsupported
+
+        self.assertEqual(elf_scanner.get_elf_arch(arm_buf, 0), "aarch64")
+        self.assertEqual(elf_scanner.get_elf_arch(x64_buf, 0), "x86_64")
+        self.assertIsNone(elf_scanner.get_elf_arch(bad_buf, 0))
+        self.assertIsNone(elf_scanner.get_elf_arch(x64_buf[:32], 0))
+
+        self.assertTrue(elf_scanner.is_valid_elf64(x64_buf, 0))
+        self.assertFalse(elf_scanner.is_valid_elf64(bad_buf, 0))
+        self.assertEqual(elf_scanner.find_elf_headers(x64_buf), [0])
+        self.assertEqual(elf_scanner.get_text_section(x64_buf, 0), (256, 128))
 
 if __name__ == "__main__":
     unittest.main()

@@ -2,10 +2,19 @@
 """
 pack_binaries.py - Copies core loader, language_server executable, and shims into bin/.
 """
+import argparse
 import sys
 import os
 import shutil
 import stat
+
+
+def loader_name_for_arch(arch: str = "aarch64") -> str:
+    norm = (arch or "aarch64").strip().lower()
+    if norm in ("x86_64", "x86-64", "amd64", "x64"):
+        return "ld-linux-x86-64.so.2"
+    return "ld-linux-aarch64.so.1"
+
 
 def make_exec(p: str):
     mode = os.stat(p).st_mode
@@ -19,9 +28,17 @@ def copy_text_lf(src: str, dst: str):
     with open(dst, "wb") as f:
         f.write(data)
 
-def pack_binaries(core_bin_path: str, loader_path: str, shims_dir: str, dest_bin_dir: str) -> list:
+def pack_binaries(core_bin_path: str, loader_path: str, shims_dir: str, dest_bin_dir: str, arch: str = None) -> list:
     os.makedirs(dest_bin_dir, exist_ok=True)
     installed = []
+
+    if arch is None:
+        base_loader = os.path.basename(loader_path)
+        if "x86-64" in base_loader or "x86_64" in base_loader:
+            arch = "x86_64"
+        else:
+            arch = os.environ.get("TARGET_ARCH", "aarch64")
+    ld_name = loader_name_for_arch(arch)
 
     # 1. Staged core binary
     if not os.path.isfile(core_bin_path):
@@ -31,7 +48,7 @@ def pack_binaries(core_bin_path: str, loader_path: str, shims_dir: str, dest_bin
     make_exec(dest_core)
     installed.append("liblanguage_server.so")
 
-    # 2. Glibc dynamic loader (libloader.so for Android app, ld-linux-aarch64.so.1 for generic linux scripts)
+    # 2. Glibc dynamic loader (libloader.so for Android app, arch-specific ld-linux for generic scripts)
     if not os.path.isfile(loader_path):
         raise FileNotFoundError(f"Loader not found: {loader_path}")
     dest_loader = os.path.join(dest_bin_dir, "libloader.so")
@@ -39,10 +56,10 @@ def pack_binaries(core_bin_path: str, loader_path: str, shims_dir: str, dest_bin
     make_exec(dest_loader)
     installed.append("libloader.so")
 
-    dest_ld = os.path.join(dest_bin_dir, "ld-linux-aarch64.so.1")
+    dest_ld = os.path.join(dest_bin_dir, ld_name)
     shutil.copyfile(loader_path, dest_ld)
     make_exec(dest_ld)
-    installed.append("ld-linux-aarch64.so.1")
+    installed.append(ld_name)
 
     # 3. Shims
     # Install xdg-open first from system or browser shims
@@ -117,13 +134,17 @@ def pack_binaries(core_bin_path: str, loader_path: str, shims_dir: str, dest_bin
     return installed
 
 def main():
-    if len(sys.argv) < 5 or sys.argv[1] in ("-h", "--help"):
-        print("Usage: pack_binaries.py <core_bin> <loader_path> <shims_dir> <dest_bin_dir>")
-        sys.exit(1)
-    
+    parser = argparse.ArgumentParser(description="Pack core binary, loader, and shims.")
+    parser.add_argument("core_bin", help="Path to staged core binary")
+    parser.add_argument("loader_path", help="Path to glibc dynamic loader")
+    parser.add_argument("shims_dir", help="Path to shims directory")
+    parser.add_argument("dest_bin_dir", help="Destination bin directory")
+    parser.add_argument("--arch", default=None, help="Target architecture (aarch64|x86_64)")
+    args = parser.parse_args()
+
     try:
-        items = pack_binaries(sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4])
-        print(f"[OK] Packed {len(items)} binaries/shims to {sys.argv[4]}")
+        items = pack_binaries(args.core_bin, args.loader_path, args.shims_dir, args.dest_bin_dir, arch=args.arch)
+        print(f"[OK] Packed {len(items)} binaries/shims to {args.dest_bin_dir}")
         sys.exit(0)
     except Exception as e:
         print(f"[ERROR] Failed packing binaries: {e}", file=sys.stderr)

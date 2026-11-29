@@ -79,7 +79,9 @@ public final class CoreInstaller {
         File core = new File(rm.getBinDir(), RuntimePaths.CORE_NAME);
         File loader = new File(rm.getBinDir(), RuntimePaths.LOADER_NAME);
         File lseCompat = new File(rm.getLibDir(), "liblse_compat.so");
-        if (!marker.isFile() || !core.isFile() || !loader.isFile() || !lseCompat.isFile()) {
+        boolean isArm = RuntimePaths.isArmAbi();
+        if (!marker.isFile() || !core.isFile() || !loader.isFile()
+                || (isArm && !lseCompat.isFile())) {
             return false;
         }
         try {

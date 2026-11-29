@@ -77,5 +77,29 @@ class TestBundle(unittest.TestCase):
                     with open(fp, "rb") as f:
                         self.assertNotIn(b"\r", f.read(), f"CRLF found in packed runtime file: {sub}/{fn}")
 
+    def test_03_x86_64_assembly(self):
+        core_bin = os.path.join(self.tmp_dir, "language_server_x64")
+        with open(core_bin, "wb") as f:
+            f.write(b"\x7fELF" + b"\x00" * 60)
+
+        glibc_x64 = os.path.join(self.tmp_dir, "glibc_x64")
+        os.makedirs(glibc_x64, exist_ok=True)
+        for lib_name in ("ld-linux-x86-64.so.2", "libc.so.6", "libm.so.6"):
+            with open(os.path.join(glibc_x64, lib_name), "wb") as f:
+                f.write(b"\x7fELF" + lib_name.encode())
+
+        rt_dir = os.path.join(self.tmp_dir, "rt_x64")
+        manifest = assemble.assemble_runtime(
+            core_bin, MODULE_ROOT, rt_dir, dry_run=False, arch="x86_64", glibc_dir=glibc_x64
+        )
+        self.assertIn("files", manifest)
+        self.assertTrue(os.path.isfile(os.path.join(rt_dir, "bin", "liblanguage_server.so")))
+        self.assertTrue(os.path.isfile(os.path.join(rt_dir, "bin", "libloader.so")))
+        self.assertTrue(os.path.isfile(os.path.join(rt_dir, "bin", "ld-linux-x86-64.so.2")))
+        self.assertFalse(os.path.exists(os.path.join(rt_dir, "bin", "ld-linux-aarch64.so.1")))
+        self.assertFalse(os.path.exists(os.path.join(rt_dir, "lib", "liblse_compat.so")))
+        self.assertTrue(os.path.isfile(os.path.join(rt_dir, "etc", "hosts")))
+        self.assertTrue(manifest_verifier.verify_manifest(os.path.join(rt_dir, "manifest.json"), rt_dir))
+
 if __name__ == "__main__":
     unittest.main()

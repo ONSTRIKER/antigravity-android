@@ -41,7 +41,7 @@ def read_ar_members(deb_path):
     return members
 
 
-def extract_deb_into_bootstrap(deb_path, dest, trim, new_sl_lines):
+def extract_deb_into_bootstrap(deb_path, dest, trim, new_sl_lines, default_arch="aarch64"):
     if not os.path.isfile(deb_path):
         raise FileNotFoundError(f"Extra deb file not found: {deb_path}")
 
@@ -61,7 +61,7 @@ def extract_deb_into_bootstrap(deb_path, dest, trim, new_sl_lines):
 
     pkg_name = ctrl_fields.get("Package")
     version = ctrl_fields.get("Version")
-    arch = ctrl_fields.get("Architecture", "aarch64")
+    arch = ctrl_fields.get("Architecture", default_arch)
     if not pkg_name or not version:
         raise ValueError(f"Invalid control fields in {deb_path}: {ctrl_fields}")
 
@@ -150,7 +150,7 @@ def extract_deb_into_bootstrap(deb_path, dest, trim, new_sl_lines):
     print(f"[pack_bootstrap] Ingested {pkg_name} {version}: {added_files} files, {added_links} symlinks (pruned {pruned_files} doc files)")
 
 
-def pack_bootstrap(zip_path, out_tar_gz, trim=True, extra_debs=None):
+def pack_bootstrap(zip_path, out_tar_gz, trim=True, extra_debs=None, default_arch="aarch64"):
     if not os.path.isfile(zip_path):
         raise FileNotFoundError(f"Input zip not found: {zip_path}")
 
@@ -218,7 +218,7 @@ def pack_bootstrap(zip_path, out_tar_gz, trim=True, extra_debs=None):
         # Ingest extra deb packages if provided
         if extra_debs:
             for deb in extra_debs:
-                extract_deb_into_bootstrap(deb, dest, trim, new_sl_lines)
+                extract_deb_into_bootstrap(deb, dest, trim, new_sl_lines, default_arch=default_arch)
 
         # Write clean SYMLINKS.txt
         sl_out_path = os.path.join(dest, "SYMLINKS.txt")
@@ -248,13 +248,14 @@ def pack_bootstrap(zip_path, out_tar_gz, trim=True, extra_debs=None):
 
 def main():
     parser = argparse.ArgumentParser(description="Pack & trim bootstrap archive")
-    parser.add_argument("--zip", required=True, help="Path to bootstrap-aarch64.zip")
+    parser.add_argument("--zip", required=True, help="Path to bootstrap-<arch>.zip")
     parser.add_argument("--out", required=True, help="Path to output bootstrap.tar.gz")
+    parser.add_argument("--arch", default=os.environ.get("TARGET_ARCH", "aarch64"), help="Target architecture (aarch64|x86_64)")
     parser.add_argument("--no-trim", action="store_true", help="Do not prune doc/man files")
     parser.add_argument("--extra-deb", action="append", default=[], help="Extra deb packages to bundle into bootstrap")
     args = parser.parse_args()
 
-    pack_bootstrap(args.zip, args.out, trim=not args.no_trim, extra_debs=args.extra_deb)
+    pack_bootstrap(args.zip, args.out, trim=not args.no_trim, extra_debs=args.extra_deb, default_arch=args.arch)
 
 
 if __name__ == "__main__":

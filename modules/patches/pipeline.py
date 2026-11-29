@@ -18,6 +18,7 @@ sys.path.insert(0, os.path.join(SCRIPT_DIR, "groups", "failfast"))
 sys.path.insert(0, os.path.join(SCRIPT_DIR, "groups", "pty_shell"))
 
 import cli_gate
+import elf_scanner
 import enterprise_auth
 import faccessat
 import fchmodat
@@ -38,6 +39,13 @@ ACTIVE_MODULES = [
     pty_shell
 ]
 
+ARM64_ONLY_MODULES = frozenset((
+    "sigill_handler",
+    "crash_suppressor",
+    "cli_gate",
+    "enterprise_auth",
+))
+
 def sha256_bytes(b: bytes) -> str:
     h = hashlib.sha256()
     h.update(b)
@@ -55,9 +63,10 @@ def run_pipeline(target_path: str, verify: bool = False, dry_run: bool = False, 
 
     sha_init = sha256_bytes(orig_bytes)
     data = bytearray(orig_bytes)
+    arch = elf_scanner.get_elf_arch(data, 0)
     mode = {"verify": verify, "dry_run": dry_run, "allow_missing": allow_missing, "skip_gates": skip_gates}
 
-    print(f"[*] Core target: {target_path} ({len(data):,} bytes)")
+    print(f"[*] Core target: {target_path} ({len(data):,} bytes, arch={arch or 'unknown'})")
     print(f"[*] Initial SHA-256: {sha_init}")
     if skip_gates:
         print("[*] Gate bypass disabled (--no-bypass/--skip-gates): skipping cli_gate & enterprise_auth")
@@ -67,6 +76,10 @@ def run_pipeline(target_path: str, verify: bool = False, dry_run: bool = False, 
 
     for mod in ACTIVE_MODULES:
         mod_name = mod.__name__
+        if arch == "x86_64" and mod_name in ARM64_ONLY_MODULES:
+            print(f"  [SKIP] {mod_name:<20}: arm64-only (arch=x86_64)")
+            group_results.append({"name": mod_name, "status": "skipped_arm64_only"})
+            continue
         if skip_gates and mod_name in ("cli_gate", "enterprise_auth"):
             print(f"  [SKIP] {mod_name:<20}: bypass disabled")
             group_results.append({"name": mod_name, "status": "skipped_no_bypass"})

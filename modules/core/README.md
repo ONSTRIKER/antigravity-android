@@ -93,8 +93,8 @@ modules/core/
 
 - **`elf_header.validate_elf_header(file_path: str) -> bool`**
   - Проверяет сигнатуру `\x7fELF`, 64-bit (`EI_CLASS=2`), Little-Endian (`EI_DATA=1`).
-- **`elf_arch.validate_aarch64(file_path: str) -> bool`**
-  - Проверяет `e_machine == 183` (ARM64/AArch64).
+- **`elf_arch.validate_aarch64(file_path: str) -> bool`** / **`elf_arch.validate_arch(file_path: str, expected_arch: str = "aarch64") -> bool`**
+  - Проверяет `e_machine == 183` (`aarch64`) или `e_machine == 62` (`x86_64`).
 - **`elf_compat.validate_executable_type(file_path: str) -> str`**
   - Возвращает `"ET_DYN"` (PIE/SO) или `"ET_EXEC"`.
 - **`checksum_checker.verify_checksum(file_path: str, expected_hash: str) -> bool`**
@@ -122,10 +122,10 @@ modules/core/
 
 ### 3.4. Сборка бандла (`bundle/`)
 
-- **`assemble.assemble_runtime(core_bin_path: str, module_root: str, out_dir: str, dry_run: bool = False) -> dict`**
-  - Оркестратор сборки рантайма:
+- **`assemble.assemble_runtime(core_bin_path: str, module_root: str, out_dir: str, dry_run: bool = False, arch: str = None, glibc_dir: str = None) -> dict`**
+  - Оркестратор сборки рантайма (поддерживает `--arch <aarch64|x86_64>`, `TARGET_ARCH` и `AGY_GLIBC_DIR`):
     1. Инициализирует каталоги (`layout.py`), включая `bin`, `lib`, `certs`, `seed`, `etc`.
-    2. Копирует ядро как `bin/liblanguage_server.so`, загрузчик как `bin/libloader.so` и `bin/ld-linux-aarch64.so.1`, шимы (`pack_binaries.py`). Браузерные утилиты связываются симлинками или компактными ссылками на `xdg-open`.
+    2. Копирует ядро как `bin/liblanguage_server.so`, загрузчик как `bin/libloader.so` и `bin/ld-linux-aarch64.so.1` (или `bin/ld-linux-x86-64.so.2` для `x86_64`), шимы (`pack_binaries.py`). Браузерные утилиты связываются симлинками или компактными ссылками на `xdg-open`.
     3. Копирует shared libraries в `lib/`, а также сетевые и DNS-конфигурации (`hosts`, `resolv.conf`, `nsswitch.conf`) из `glibc/etc` в `etc/` (`pack_libraries.py`), избегая дублирования копирования загрузчика.
     4. Копирует сертификаты в `certs/` (`pack_certs.py`).
     5. Копирует seed-файлы в `seed/` (`pack_seed.py`).

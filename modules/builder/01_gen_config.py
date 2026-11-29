@@ -42,7 +42,7 @@ def main():
     port = env.get("PORT_DEV", "45158") if is_dev else env.get("PORT", "45157")
     port_dev = env.get("PORT_DEV", "45158")
     gw_port = env.get("GATEWAY_PORT_DEV", "45161") if is_dev else env.get("GATEWAY_PORT", "45160")
-    core_version = env.get("CORE_VERSION", "2.11.0")
+    core_version = os.environ.get("CORE_VERSION") or env.get("CORE_VERSION", "2.11.0")
     app_version_name = env.get("APP_VERSION_NAME", "2.4.1")
     app_version_code = env.get("APP_VERSION_CODE", "17")
     oauth_scheme = env.get("OAUTH_SCHEME", "antigravity")
