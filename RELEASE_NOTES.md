@@ -1,12 +1,22 @@
-# Antigravity for Android v2.10.2-x86_64
+# Antigravity for Android v2.10.3-x86_64
 
 ## Спецификация пакетов релиза
 
 | Файл пакета | Идентификатор приложения | Порт рантайма | Описание |
 | :--- | :--- | :--- | :--- |
-| **`antigravity-v2.10.2-x86_64.apk`** | `com.agy` | 45157 | Нативная сборка Intel `x86_64` (Googlebook Core Ultra 5, `core v2.36.0`, `termux-glibc` + `libseccomp_compat.so`, Full VS Code IDE + Offline Monaco). |
+| **`antigravity-v2.10.3-x86_64.apk`** | `com.agy` | 45157 | Нативная сборка Intel `x86_64` (Googlebook Core Ultra 5, `core v2.36.0`, `termux-glibc` + `libseccomp_compat.so`, Voice-to-Text IPv4 Wi-Fi fix, Full VS Code IDE + Offline Monaco). |
 | **`antigravity.apk`** | `com.agy` | 45157 | Стандартная ARM64 редакция (`aarch64`, Fold / Android phones). |
 | **`SHA256SUMS-x86_64.txt`** | — | — | Криптографические контрольные суммы бинарных файлов. |
+
+---
+
+## Изменения и исправления (v2.10.3-x86_64)
+
+* **Исправление отмены голосового ввода (Voice-to-Text `StreamAudioTranscription`) на IPv4-only Wi-Fi (`resolv_redirect.py`, `DnsCollector.java`, `NetworkConfigWriter.java`, `NetworkMonitor.java`, `AndroidManifest.xml`):**
+  * В патч ядра `resolv_redirect` добавлен редирект Go `net/hosts.go` (`/etc/hosts` → `etc//hosts`, 10 байт, для ARM64 и Intel `x86_64`).
+  * `DnsCollector` изолирует DNS активной сети и определяет наличие глобального IPv6 default route (`hasActiveIpv6DefaultRoute`).
+  * `NetworkConfigWriter` на IPv4-only Wi-Fi автоматически резолвит и записывает IPv4-адреса Google gRPC/ASR эндпоинтов в `files/etc/hosts`, полностью устраняя сбой `dial tcp [2001:4860:...]:443: connect: network is unreachable`, из-за которого голосовой ввод мгновенно отменялся.
+  * В `AndroidManifest.xml` добавлены `<queries>` для `android.speech.RecognitionService` и `RECOGNIZE_SPEECH`.
 
 ---
 

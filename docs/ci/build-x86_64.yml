@@ -446,6 +446,7 @@ jobs:
           body: |
             ### Native Intel `x86_64` Release (`com.agy`, Googlebook Core Ultra 5)
 
+            * **Fixed Voice-to-Text (`StreamAudioTranscription`) Cancellation on IPv4-Only Wi-Fi:** Redirects Go's `/etc/hosts` → `etc//hosts`, isolates active-network DNS in `DnsCollector`, pins resolved IPv4 addresses for Google ASR/gRPC hosts in `files/etc/hosts` when the active Wi-Fi lacks an IPv6 default route (eliminating `dial tcp [2001:4860:...]:443: connect: network is unreachable`), and declares `<queries>` for Android `RecognitionService`.
             * **Fixed Upgrade Crash (`CoreInstaller.wipe()`):** Uses `Os.lstat()` + `Os.chmod(0700)` + `Os.remove()` so dangling symlinks and read-only `0555` `termux-glibc` directories clean up safely during in-place upgrades without touching `~/.gemini`.
             * **Full Embedded VS Code (`code-server` 4.149.1 / Code 1.149.1) + Offline Monaco Dual-Mode IDE:** Docked resizable split-pane (`Ctrl+Shift+E` / `Alt+I` / right-edge `IDE` tab / Settings → Android Tools) with 1-tap native `x86_64` `agy-code-server` install, workspace picker, live RAM/Stop control, fullscreen pop-out, and `LoopbackSidecarProxy` `Content-Length`/`X-Frame-Options` fixes.
             * **Intel `x86_64` Runtime (`core v2.36.0`):** Native `x86_64` `language_server`, `termux-glibc`, `libseccomp_compat.so`, `bootstrap-x86_64.zip`, `desktop_clipboard.js`, and `BRIDGE_FORMAT=10` OpenJDK/RAM fixes — verified by live `ubuntu-latest` pinned-TLS smoke test and zero-ARM64 ELF scan.

@@ -22,7 +22,7 @@ modules/patches/
 │   ├── syscalls/            # Замена seccomp-блокируемых faccessat2/fchmodat2
 │   ├── sigill/              # Защита обработчика SIGILL (для liblse_compat)
 │   ├── sigsys/              # Защита обработчика SIGSYS (x86_64 libseccomp_compat)
-│   ├── resolv/              # Редирект /etc/resolv.conf на относительный путь
+│   ├── resolv/              # Редирект /etc/resolv.conf и /etc/hosts на относительные пути etc//...
 │   └── failfast/            # Подавление проверок CPU ARMv8.0-A и preinit atomic
 └── tests/                   # Модульные и интеграционные тесты
     ├── test_byte_replacer.py
@@ -44,7 +44,7 @@ modules/patches/
 | **syscalls** | `fchmodat` | `syscall.fchmodat2` (`aarch64`: sys_452 `0xd2803880`; `x86_64`: sys_452 `mov eax/edi`) | Ретаргетинг на `fchmodat` (`aarch64`: sys_53; `x86_64`: sys_268) |
 | **sigill** | `sigill_handler` | Вызов `rt_sigaction` в рантайме Go (`aarch64` only) | Игнорирование сигнала `SIGILL` (4) для сохранения обработчика `liblse_compat.so` (пропускается на `x86_64`) |
 | **sigsys** | `sigsys_handler` | `runtime.rt_sigaction.abi0` (`x86_64` only) | Возвращает `0` при `sig == 31` (`SIGSYS`), сохраняя seccomp trap-обработчик `libseccomp_compat.so` (пропускается на `aarch64`) |
-| **resolv** | `resolv_redirect` | Строка `/etc/resolv.conf` (16 байт) | Замена на `etc//resolv.conf` без изменения длины |
+| **resolv** | `resolv_redirect` | Строки `/etc/resolv.conf` (16 байт) и `/etc/hosts` (10 байт, Go `net/hosts.go`) | Замена на `etc//resolv.conf` и `etc//hosts` без изменения длины |
 | **failfast** | `crash_suppressor` | ARMv8.0-A CPU feature check (`0x7701180`) & preinit atomic (`0x7765c60`) (`aarch64` only) | Branch `b +0x64` в обход проверки LSE/CRC/AES и замена `ldaddal` на `ldr`/`str` (пропускается на `x86_64`) |
 
 ---
