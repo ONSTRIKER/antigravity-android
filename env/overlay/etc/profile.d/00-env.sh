@@ -27,9 +27,19 @@ export GIT_TEMPLATE_DIR="$PREFIX/share/git-core/templates"
 export GIT_EXEC_PATH="$PREFIX/libexec/git-core"
 export PAGER="less"
 export OPENSSL_CONF="$PREFIX/etc/tls/openssl.cnf"
+export GODEBUG="netdns=cgo"
+export TESSDATA_PREFIX="$PREFIX/share/tessdata"
+export ANDROID_USER_HOME="$HOME/.android"
+export ANDROID_PREFS_ROOT="$HOME"
+export ANDROID_SDK_HOME="$HOME"
+export GRADLE_OPTS="${GRADLE_OPTS:--Duser.home=$HOME -Djava.io.tmpdir=$TMPDIR}"
 export LANG="${LANG:-C.UTF-8}"
 export TZ="${TZ:-UTC}"
 # CPU & toolchain compatibility: baseline ARMv8.0-A with dynamic outline atomics
-export CFLAGS="-march=armv8-a -moutline-atomics ${CFLAGS:-}"
-export CXXFLAGS="-march=armv8-a -moutline-atomics ${CXXFLAGS:-}"
+case "$(uname -m 2>/dev/null)" in
+    aarch64|arm64)
+        export CFLAGS="-march=armv8-a -moutline-atomics ${CFLAGS:-}"
+        export CXXFLAGS="-march=armv8-a -moutline-atomics ${CXXFLAGS:-}"
+        ;;
+esac
 mkdir -p "$TMPDIR" "$HOME" 2>/dev/null || true
