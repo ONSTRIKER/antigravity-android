@@ -1,4 +1,4 @@
-# Antigravity for Android v2.8.0
+# Antigravity for Android v2.8.2
 
 ## Спецификация пакетов релиза
 
@@ -7,6 +7,28 @@
 | **`antigravity.apk`** | `com.agy` | 45157 | Стандартная редакция с оригинальными проверками Google (чистая версия без модификаций кода аутентификации). |
 | **`antigravity-region-bypass.apk`** | `com.agy` | 45157 | Редакция с обходом проверки учетных записей (позволяет авторизоваться под аккаунтами, блокируемыми со стороны Google; требует наличия сетевого туннеля/VPN). |
 | **`SHA256SUMS.txt`** | — | — | Криптографические контрольные суммы бинарных файлов. |
+
+---
+
+## Изменения и исправления (v2.8.2)
+
+* **Ускорение `pkg install` (~600x) за счет исправления `rewrite_prefix()` (`env/pkg/lib/util.sh`):**
+  * При передаче манифеста файлов `.deb` через `stdin` директории (`lib`, `bin`, `share`, `include`) больше не запускают рекурсивный `grep -r`/`sed -i` по всему `$PREFIX` на каждый распакованный пакет.
+* **Исправление гонки cron и дублирования логов в `agy-daemon` (`env/overlay/lib/daemon/{scheduler,executor}.py`):**
+  * Добавлена блокировка `TASKS_LOCK` и сохранение `last_cron_min` в `tasks.json` **до** запуска потоков-воркеров (исключен повторный запуск быстрых cron-задач в ту же минуту).
+  * Устранено дублирование каждой строки в `daemon.log` при перенаправлении `stdout` в файл лога.
+* **Надежная работа Go-утилит (`gh`) и OCR (`tesseract`) из MCP/мостов (`ShellBridgeInstaller`, `agy-mcp-{room,github}`):**
+  * Обновлен `BRIDGE_FORMAT = 8`: в Bionic/MCP/Python/Node мосты добавлены `GODEBUG="netdns=cgo"` и `TESSDATA_PREFIX="$PREFIX/share/tessdata"`.
+  * В `agy-mcp-room` и `agy-mcp-github` принудительно выставляются `GODEBUG=netdns=cgo` и `SSL_CERT_FILE=$PREFIX/etc/tls/cert.pem`, устраняя `error connecting to api.github.com` из-за унаследованного `GODEBUG=netdns=go` от `language_server`.
+* **Фильтрация ложно-фатальных баннеров `liblse_compat` (`CoreEventWatcher.java`):**
+  * Штатные строки инициализации `[lse_compat]` (содержащие подстроку `SIGILL`) больше не записываются в `events.jsonl` как `system.error` (`severity=fatal`).
+
+---
+
+## Изменения и исправления (v2.8.1)
+
+* **Медиатека, OCR/Shizuku-фоллбэк, дополнительные MCP и стабильность голоса:**
+  * Добавлен инструмент `android_media`, OCR/Shizuku-фоллбэк для защищенных диалогов Android 17, MCP-серверы `agy-mcp-github`, `agy-mcp-room`, `agy-mcp-galaxy`, `WifiLock` с авто-переподключением в `VoiceForegroundService` и поддержка `ACTION_ASSIST`.
 
 ---
 

@@ -148,6 +148,10 @@ jobs:
 
             ### Key Highlights in this Release
 
+            * **~600x Faster `pkg install` (`rewrite_prefix` Fix):** Skipped directory recursion when `.deb` file manifests arrive via stdin in `env/pkg/lib/util.sh`, preventing full-`$PREFIX` recursive `grep -r` / `sed -i` scans on every unpacked package.
+            * **Autonomous Daemon Reliability (`agy-daemon`):** Fixed the `last_cron_min` persistence race condition with `TASKS_LOCK` (persisting trigger state before spawning fast-exiting workers) and eliminated duplicate stdout+file lines in `daemon.log`.
+            * **Android Go DNS & OCR Environment Hardening (`BRIDGE_FORMAT = 8`):** Added `GODEBUG="netdns=cgo"` and `TESSDATA_PREFIX="$PREFIX/share/tessdata"` to `ShellBridgeInstaller` bridges and hardened `agy-mcp-room` / `agy-mcp-github`, eliminating `error connecting to api.github.com` caused by inherited `GODEBUG=netdns=go`.
+            * **Clean Startup Telemetry (`CoreEventWatcher`):** Filtered benign `[lse_compat]` SIGILL handler startup banners out of `system.error` (`severity=fatal`) journaling in `events.jsonl`.
             * **Built-in Web Terminal & PTY Support (PR #19):** Enabled native built-in web terminal on Android userspace via length-preserving PTY shell binary patching (`/bin/bash` -> `/bin///sh`), resilient prioritized shell fallback hierarchy (`$PREFIX/bin/bash` -> `runtime/bin/bash` -> `/system/bin/sh`), and proper `TERM=xterm-256color` / `TERMINFO` environment configuration.
             * **AAPT Build Reliability:** Fixed `aapt` crash with `SIGABRT (134)` on Android ARM64 userspace builds by ensuring `ANDROID_DATA` environment export.
             * **Security Hardening (Issue #6):** Completely removed hardcoded `android:debuggable="true"` from production builds, preventing unauthorized access to OAuth credentials and internal user files via `run-as`. Dev builds now isolate debuggable flags to `--dev` builds.
