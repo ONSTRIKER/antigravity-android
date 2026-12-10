@@ -1,6 +1,10 @@
 package com.agy.runtime;
 
 import android.content.Context;
+import android.system.ErrnoException;
+import android.system.Os;
+import android.system.OsConstants;
+import android.system.StructStat;
 import android.util.Log;
 
 import com.agy.install.EnvInstaller;
@@ -129,18 +133,58 @@ public final class CoreInstaller {
     }
 
     private static void wipe(RuntimeManager rm, File dir) throws IOException {
-        assertSafeToWipe(rm, dir);
-        if (!dir.exists()) {
+        StructStat st;
+        try {
+            st = Os.lstat(dir.getAbsolutePath());
+        } catch (ErrnoException e) {
+            if (e.errno == OsConstants.ENOENT) {
+                return;
+            }
+            throw new IOException("cannot lstat " + dir + ": " + e.getMessage(), e);
+        }
+
+        boolean isSymlink = OsConstants.S_ISLNK(st.st_mode);
+        assertSafeToWipe(rm, dir, isSymlink);
+
+        if (isSymlink) {
+            unlinkOrThrow(dir);
             return;
         }
-        File[] children = dir.listFiles();
-        if (children != null) {
-            for (File child : children) {
-                wipe(rm, child);
+
+        if (OsConstants.S_ISDIR(st.st_mode)) {
+            // Ensure directory is readable/writable/searchable before listing or deleting
+            // children (handles read-only 0555 trees such as unpacked termux-glibc dirs).
+            try {
+                Os.chmod(dir.getAbsolutePath(), 0700);
+            } catch (ErrnoException ignored) {
+                dir.setReadable(true, false);
+                dir.setWritable(true, false);
+                dir.setExecutable(true, false);
             }
+            File[] children = dir.listFiles();
+            if (children != null) {
+                for (File child : children) {
+                    wipe(rm, child);
+                }
+            }
+        } else {
+            dir.setWritable(true, false);
         }
-        if (!dir.delete()) {
-            throw new IOException("cannot delete " + dir);
+
+        unlinkOrThrow(dir);
+    }
+
+    private static void unlinkOrThrow(File target) throws IOException {
+        if (target.delete()) {
+            return;
+        }
+        try {
+            Os.remove(target.getAbsolutePath());
+        } catch (ErrnoException e) {
+            if (e.errno == OsConstants.ENOENT) {
+                return;
+            }
+            throw new IOException("cannot delete " + target + " (" + e.getMessage() + ")", e);
         }
     }
 
@@ -148,12 +192,25 @@ public final class CoreInstaller {
      * Hard safety net: only regenerable state may be wiped. Refuses the app
      * files dir itself, the {@code $HOME/.gemini} user data, any ancestor of it,
      * and anything outside {@code getFilesDir()}.
+     *
+     * For symlinks, validates the parent directory's canonical path plus the link
+     * name so symlinks pointing outside {@code filesDir} or dangling symlinks can
+     * be safely unlinked without following their target.
      */
-    private static void assertSafeToWipe(RuntimeManager rm, File dir) throws IOException {
+    private static void assertSafeToWipe(RuntimeManager rm, File dir, boolean isSymlink) throws IOException {
         File files = rm.appContext().getFilesDir();
         String filesPath = files.getCanonicalPath();
         String geminiPath = new File(files, RuntimePaths.GEMINI_DIR).getCanonicalPath();
-        String target = dir.getCanonicalPath();
+        String target;
+        if (isSymlink) {
+            File parent = dir.getParentFile();
+            if (parent == null) {
+                throw new IOException("refusing to wipe root symlink: " + dir);
+            }
+            target = parent.getCanonicalPath() + File.separator + dir.getName();
+        } else {
+            target = dir.getCanonicalPath();
+        }
         if (!target.startsWith(filesPath + File.separator)) {
             throw new IOException("refusing to wipe outside filesDir: " + dir);
         }
