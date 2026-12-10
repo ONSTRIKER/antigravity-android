@@ -21,12 +21,23 @@ DEFAULT_PROTOCOL_VERSION = "2024-11-05"
 DEFAULT_HUB_REPO = "ONSTRIKER/agy-agent-room"
 
 
+def _android_default_home():
+    real = os.path.realpath(__file__)
+    if "/com.agy" in real and "/files/" in real:
+        return real.split("/files/", 1)[0] + "/files"
+    uid_user = os.getuid() // 100000
+    cand = f"/data/user/{uid_user}/com.agy/files"
+    if os.path.isdir(cand):
+        return cand
+    return "/data/user/0/com.agy/files"
+
+
 def _detect_peer_id():
     explicit = os.environ.get("AGY_PEER_NAME", "").strip()
     if explicit:
         return explicit
-    if os.path.isdir("/data/user/0") or "ANDROID_ROOT" in os.environ or "/com.agy" in os.path.realpath(__file__):
-        return "android-fold8"
+    if os.path.isdir("/data/user") or "ANDROID_ROOT" in os.environ or "/com.agy" in os.path.realpath(__file__):
+        return "googlebook-ultra5" if platform.machine().lower() in ("x86_64", "amd64") else "android-fold8"
     sysname = platform.system().lower()
     host = platform.node().split(".")[0] or sysname
     if sysname == "darwin":
@@ -38,7 +49,8 @@ def _find_gh():
     prefix = os.environ.get("PREFIX", "").strip()
     if prefix and os.path.isfile(os.path.join(prefix, "bin", "gh")):
         return os.path.join(prefix, "bin", "gh")
-    for p in ("/opt/homebrew/bin/gh", "/usr/local/bin/gh", "/usr/bin/gh"):
+    local_gh = os.path.expanduser("~/.local/bin/gh")
+    for p in (local_gh, "/opt/homebrew/bin/gh", "/usr/local/bin/gh", "/usr/bin/gh"):
         if os.path.isfile(p):
             return p
     return "gh"
@@ -50,10 +62,12 @@ def _hub_repo(args):
 
 def _run_gh(cli_args, timeout_sec=30):
     env = os.environ.copy()
-    if not env.get("HOME") and os.path.isdir("/data/user/0/com.agy/files"):
-        env["HOME"] = "/data/user/0/com.agy/files"
-    if os.path.isdir("/data/user/0") or "ANDROID_ROOT" in env:
-        prefix = env.get("PREFIX") or "/data/user/0/com.agy/files/usr"
+    if not env.get("HOME"):
+        def_home = _android_default_home()
+        if os.path.isdir(def_home):
+            env["HOME"] = def_home
+    if os.path.isdir("/data/user") or "ANDROID_ROOT" in env or "/com.agy" in os.path.realpath(__file__):
+        prefix = env.get("PREFIX") or os.path.join(env.get("HOME") or _android_default_home(), "usr")
         env["GODEBUG"] = "netdns=cgo"
         cert = os.path.join(prefix, "etc", "tls", "cert.pem")
         if os.path.isfile(cert):

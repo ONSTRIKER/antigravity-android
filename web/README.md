@@ -112,7 +112,7 @@ web/
 | **`patches/web_optimizations.js`** | IIFE | ~3.0 KB | Ликвидация 300мс задержки тапа, синхронизация `--agy-vvh`/`--agy-vvw` и полноширинного drawer-сайдбара на узких/внешних экранах Fold, GPU-композитинг. |
 | **`patches/touch_model_menu.js`** | IIFE | ~6.7 KB | Адаптация hover-меню выбора моделей Base UI под сенсорный ввод. |
 | **`patches/theme_sync.js`** | IIFE | ~5.7 KB | MutationObserver за классами `<html>`/`<body>` и передача смены темы в нативный Android. |
-| **`patches/mobile_bridge.js`** | IIFE | ~80 KB | Quick Controls, Extra-Keys, Share Sheet, вставка изображений из буфера, интеграция `VoiceForegroundService` и авто-переподключение Live Voice при обрывах стрима (`Reconnect`). |
+| **`patches/mobile_bridge.js`** | IIFE | ~99 KB | Quick Controls, Extra-Keys, Share Sheet, вставка изображений из буфера, десктопное контекстное меню ПКМ / тачпада (`desktop_clipboard.js`: `Copy`, `Cut`, `Paste`, `Paste Image`, `Select All` + мост `readClipboardText`/`writeClipboardText` и горячие клавиши `Ctrl`/`⌘`), интеграция `VoiceForegroundService` и авто-переподключение Live Voice при обрывах стрима (`Reconnect`). |
 | **`patches/startup_ready.js`** | IIFE | ~4.7 KB | Детектор первого полезного рендера DOM и перехватчик JS-ошибок для `AndroidBridge`. |
 | **`main.js`** | Raw + Patch | ~9.5 MB | Рабочий бандл React UI, пропатченный скриптом `patch_main.py`. |
 
@@ -167,6 +167,7 @@ web/
 | `setDesktopMode`| `(enabled: boolean) => void` | Динамически переключает User-Agent и Viewport WebView между мобильным и десктопным режимами. |
 | `openDirectoryPicker` | `() => void` | Запускает системный диалог выбора папки (SAF Document Tree) для открытия проекта. |
 | `saveBlob` | `(token, base64, filename, mime) => void` | Безопасное сохранение сгенерированных веб-интерфейсом блобов в хранилище `Downloads`. |
+| `readClipboardText` / `writeClipboardText` | `(token) => string` / `(token, text) => boolean` | Чтение и запись текстового буфера обмена Android (`ClipboardManager`) для десктопного меню ПКМ и горячих клавиш `Ctrl`/`⌘` в WebView. |
 
 ---
 

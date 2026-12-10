@@ -44,7 +44,7 @@ def _run_gh(cli_args, timeout_sec=30):
     env = os.environ.copy()
     env["HOME"] = _get_home()
     env["PREFIX"] = _get_prefix()
-    if os.path.isdir("/data/user/0") or "ANDROID_ROOT" in env:
+    if os.path.isdir("/data/user") or "ANDROID_ROOT" in env or "/com.agy" in os.path.realpath(__file__):
         env["GODEBUG"] = "netdns=cgo"
         cert = os.path.join(env["PREFIX"], "etc", "tls", "cert.pem")
         if os.path.isfile(cert):

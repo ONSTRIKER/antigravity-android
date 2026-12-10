@@ -258,10 +258,10 @@ env/
 
 ### Сборка окружения
 ```bash
-# 1. Сборка оптимизированного bootstrap.tar.gz из bootstrap-aarch64.zip
+# 1. Сборка оптимизированного bootstrap.tar.gz из bootstrap-<arch>.zip (TARGET_ARCH=aarch64|x86_64, AGY_BOOTSTRAP_ZIP)
 ./env/build.sh bootstrap
 
-# 2. Упаковка всех слоев окружения в dist/env (готово к включению в APK)
+# 2. Упаковка всех слоев окружения в dist/env (готово к включению в APK; для x86_64 удаляет ARM64 libtermux-exec.so и обновляет PKG_ARCH=x86_64)
 ./env/build.sh assets
 
 # 3. Полная пересборка всех компонентов
