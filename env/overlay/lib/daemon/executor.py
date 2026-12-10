@@ -51,6 +51,26 @@ TASK_EXECUTOR = ThreadPoolExecutor(max_workers=4, thread_name_prefix="agy_worker
 RUNNING_JOBS = set()
 RUNNING_LOCK = threading.Lock()
 TASKS_LOCK = threading.Lock()
+_LOG_LOCK = threading.RLock()
+_DAEMONIZED = False
+
+
+def set_daemonized(value=True):
+    """Mark whether this process has redirected stdout/stderr to LOG_FILE."""
+    global _DAEMONIZED
+    _DAEMONIZED = bool(value)
+
+
+def _stdout_is_log_file():
+    """Return True if sys.stdout already points to LOG_FILE (e.g., daemonized dup2)."""
+    try:
+        stdout = sys.stdout
+        if stdout is None:
+            return False
+        stdout_fd = stdout.fileno()
+        return os.path.samestat(os.fstat(stdout_fd), os.stat(LOG_FILE))
+    except Exception:
+        return False
 
 
 def get_core_state_path():
@@ -67,22 +87,23 @@ def _notify_bin():
 def log(msg):
     ts = time.strftime("%Y-%m-%d %H:%M:%S")
     formatted = f"[{ts}] {msg}"
-    stdout_is_log = False
-    try:
-        if os.path.exists(LOG_FILE):
-            st_out = os.fstat(sys.stdout.fileno())
-            st_log = os.stat(LOG_FILE)
-            stdout_is_log = (st_out.st_dev == st_log.st_dev and st_out.st_ino == st_log.st_ino)
-    except Exception:
-        pass
-    print(formatted, flush=True)
-    if not stdout_is_log:
+    with _LOG_LOCK:
+        write_stdout = (not _DAEMONIZED) and (not _stdout_is_log_file())
+        if write_stdout:
+            try:
+                print(formatted, flush=True)
+            except Exception:
+                pass
         try:
             os.makedirs(CONFIG_DIR, exist_ok=True)
             with open(LOG_FILE, "a", encoding="utf-8") as f:
                 f.write(formatted + "\n")
         except Exception:
-            pass
+            if not write_stdout:
+                try:
+                    print(formatted, flush=True)
+                except Exception:
+                    pass
 
 
 def notify(title, message, tag=None):
@@ -307,12 +328,14 @@ def _run_task_worker(task):
     project = task.get("project")
     convo_id = task.get("conversation_id")
     wake_app = task.get("wake_app", False)
+    quiet = bool(task.get("quiet", False))
 
     with RUNNING_LOCK:
         RUNNING_JOBS.add(task_id)
 
     log(f"Worker started for task [{name}] (ID: {task_id})")
-    notify("Antigravity Daemon", f"Running task: {name}", tag=f"task_{task_id}")
+    if not quiet:
+        notify("Antigravity Daemon", f"Running task: {name}", tag=f"task_{task_id}")
 
     start_t = time.time()
     success = False
@@ -374,11 +397,12 @@ def _run_task_worker(task):
     status_str = "Completed successfully" if success else "Failed"
     log(f"Task [{name}] {status_str} in {duration}s. Output summary: {output[:200]}")
 
-    notify(
-        f"Task {status_str}: {name}",
-        f"Finished in {duration}s. {output[:120]}",
-        tag=f"task_done_{task_id}"
-    )
+    if not quiet or not success:
+        notify(
+            f"Task {status_str}: {name}",
+            f"Finished in {duration}s. {output[:120]}",
+            tag=f"task_done_{task_id}"
+        )
 
     if wake_app:
         wake_antigravity_app()
