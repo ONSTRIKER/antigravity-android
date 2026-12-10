@@ -38,6 +38,7 @@ function installMobileBridge() {
   installClipboardImageInterceptor();
   installFocusTracking();
   mountQuickControls();
+  installIdePanel();
   // Drain any payload stashed by native before mobile_bridge.js executed.
   if (global.__AG_PENDING_SHARED_PAYLOAD__) {
     var stashed = global.__AG_PENDING_SHARED_PAYLOAD__;
@@ -72,6 +73,10 @@ global.__agMobileBridge = {
   openDrawer: function () { setDrawerOpen(true); },
   closeDrawer: function () { setDrawerOpen(false); },
   toggleDrawer: function () { setDrawerOpen(!state.drawerOpen); },
+  openIde: function (opts) { return setIdeOpen(true, opts); },
+  closeIde: function () { return setIdeOpen(false); },
+  toggleIde: function (opts) { return setIdeOpen(!state.ideOpen, opts); },
+  isIdeOpen: function () { return !!state.ideOpen; },
   injectSettingsControls: tryInjectSettingsSection,
   isDesktopMode: getDesktopModeState,
   setDesktopMode: setDesktopModeState,
@@ -90,6 +95,7 @@ global.__agMobileBridge = {
       installed: state.installed,
       uiMounted: state.uiMounted,
       drawerOpen: state.drawerOpen,
+      ideOpen: !!state.ideOpen,
       hasPendingShare: !!(state.pendingShare && state.pendingShare.formatted),
       shareDeliveries: state.shareDeliveries,
       extraKeyDispatches: state.extraKeyDispatches,

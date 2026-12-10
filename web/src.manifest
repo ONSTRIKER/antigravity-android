@@ -58,6 +58,7 @@ src/patches/mobile_bridge/share.js
 src/patches/mobile_bridge/extra_keys.js
 src/patches/mobile_bridge/voice.js
 src/patches/mobile_bridge/clipboard_image.js
+src/patches/mobile_bridge/ide_panel.js
 src/patches/mobile_bridge/controls.js
 src/patches/mobile_bridge/public-api.js
 

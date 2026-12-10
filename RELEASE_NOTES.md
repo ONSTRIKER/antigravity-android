@@ -1,4 +1,4 @@
-# Antigravity for Android v2.8.2
+# Antigravity for Android v2.9.0
 
 ## Спецификация пакетов релиза
 
@@ -7,6 +7,16 @@
 | **`antigravity.apk`** | `com.agy` | 45157 | Стандартная редакция с оригинальными проверками Google (чистая версия без модификаций кода аутентификации). |
 | **`antigravity-region-bypass.apk`** | `com.agy` | 45157 | Редакция с обходом проверки учетных записей (позволяет авторизоваться под аккаунтами, блокируемыми со стороны Google; требует наличия сетевого туннеля/VPN). |
 | **`SHA256SUMS.txt`** | — | — | Криптографические контрольные суммы бинарных файлов. |
+
+---
+
+## Изменения и исправления (v2.9.0)
+
+* **Встроенная Antigravity IDE на базе офлайн Monaco Editor 0.52.2 (`web/ide/`, `IdeWorkspaceHandler.java`, `ide_panel.js`):**
+  * Встроен полноценный офлайн редактор **Monaco Editor 0.52.2** (с воркерами TypeScript/JavaScript, JSON, CSS, HTML и подсветкой 70+ языков) прямо в `com.agy` — открывается через боковую вкладку `IDE`, **Settings → Android Tools → Antigravity IDE (Monaco)** или горячие клавиши `Ctrl+Shift+E` / `Alt+I`.
+  * **Адаптивный Split-Pane:** на широких экранах (15" OLED Googlebook, развернутый Galaxy Z Fold 8) открывается бок о бок с чатом агента с перетаскиваемым разделителем; на узком внешнем экране — в полноэкранном режиме.
+  * **Полный набор IDE-функций:** дерево файлов с ленивой подгрузкой и CRUD (создание/переименование/удаление), **Quick Open (`Ctrl+P`)**, **Command Palette (`Ctrl+Shift+P`)**, поиск по воркспейсу (`Ctrl+Shift+F`), панель **Source Control (Git)** (ветка, Stage/Unstage/Discard, Commit, история коммитов), нативный **Monaco Side-by-Side / Inline Diff Editor**, панель **Problems**, а также кнопка **Ask Agent (`Ctrl+L`)**, вставляющая `@файл#Lстроки` и выделенный код прямо в чат Antigravity.
+  * **Безопасный бэкенд (`IdeWorkspaceHandler`):** подключен одновременно к `SystemGatewayServer` (`command: "ide"`) и токен-защищенному асинхронному мосту `AndroidBridge.ideInvoke()` с жесткой изоляцией путей в разрешенных воркспейсах, блокировкой файлов учетных данных, атомарной записью и вызовом `git` строго через `argv` без shell-интерполяции.
 
 ---
 

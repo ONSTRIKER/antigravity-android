@@ -603,6 +603,18 @@ function createMockDom() {
   assert.ok(document.getElementById('ag-mb-drawer').classList.contains('ag-mb-open'));
   windowObj.__agMobileBridge.closeDrawer();
   assert.equal(document.getElementById('ag-mb-drawer').classList.contains('ag-mb-open'), false);
+
+  // 1k. Embedded Monaco IDE panel toggle, right-edge tab, and iframe creation
+  assert.ok(document.getElementById('ag-ide-edge-tab'), 'Docked IDE edge tab should be mounted');
+  assert.equal(windowObj.__agMobileBridge.isIdeOpen(), false);
+  windowObj.__agMobileBridge.openIde();
+  assert.equal(windowObj.__agMobileBridge.isIdeOpen(), true);
+  assert.ok(document.getElementById('ag-ide-pane').classList.contains('ag-ide-open'));
+  assert.equal(document.getElementById('ag-ide-frame').src, './ide/index.html');
+  assert.equal(windowObj.__agMobileBridge.probe().ideOpen, true);
+  windowObj.__agMobileBridge.closeIde();
+  assert.equal(windowObj.__agMobileBridge.isIdeOpen(), false);
+  assert.equal(document.getElementById('ag-ide-pane').classList.contains('ag-ide-open'), false);
   assert.equal(document.getElementById('ag-mb-pill'), null, 'Still zero floating pill after programmatic drawer');
 
   console.log('test mobile_bridge.js: OK');
