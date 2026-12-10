@@ -839,5 +839,85 @@ class TestEnvStageHygiene(unittest.TestCase):
         self.assertEqual(crlf_files, [], f"CRLF files found in env sources: {crlf_files}")
 
 
+class TestCodeServerX86AddonRepair(unittest.TestCase):
+    def _load_code_server_module(self):
+        import importlib.machinery
+        import importlib.util
+
+        script_path = os.path.join(ENV_DIR, "overlay", "bin", "agy-code-server")
+        loader = importlib.machinery.SourceFileLoader("agy_code_server_mod", script_path)
+        spec = importlib.util.spec_from_loader("agy_code_server_mod", loader)
+        mod = importlib.util.module_from_spec(spec)
+        loader.exec_module(mod)
+        return mod
+
+    def _make_fake_elf(self, machine, payload):
+        import struct
+
+        hdr = b"\x7fELF" + (b"\x00" * 14) + struct.pack("<H", machine)
+        return hdr + payload
+
+    def test_repair_replaces_same_arch_glibc_x86_64_with_android_bionic(self):
+        mod = self._load_code_server_module()
+        tmp = tempfile.mkdtemp(prefix="agy_cs_addon_test_")
+        try:
+            cs_root = os.path.join(tmp, "code-server")
+            nm = os.path.join(cs_root, "lib", "vscode", "node_modules")
+            top_addon = os.path.join(nm, "@vscode", "sqlite3", "build", "Release", "vscode-sqlite3.node")
+            pnpm_bionic = os.path.join(
+                nm,
+                ".pnpm",
+                "@vscode+sqlite3@5.1.12",
+                "node_modules",
+                "@vscode",
+                "sqlite3",
+                "build",
+                "Release",
+                "vscode-sqlite3.node",
+            )
+            pnpm_glibc_bad = os.path.join(
+                nm,
+                ".pnpm",
+                "@koromix+koffi@3.2.1",
+                "node_modules",
+                "@koromix",
+                "koffi",
+                "koffi.node",
+            )
+            os.makedirs(os.path.dirname(top_addon), exist_ok=True)
+            os.makedirs(os.path.dirname(pnpm_bionic), exist_ok=True)
+            os.makedirs(os.path.dirname(pnpm_glibc_bad), exist_ok=True)
+
+            arch = mod.ARCH_MAP.get(os.uname().machine, "x86_64")
+            want_machine = mod.MACHINE_MAP[arch]
+            glibc_bytes = self._make_fake_elf(want_machine, b"\x00libstdc++.so.6\x00libc.so.6\x00")
+            bionic_bytes = self._make_fake_elf(want_machine, b"\x00Android\x00libc++_shared.so\x00libc.so\x00")
+
+            with open(top_addon, "wb") as f:
+                f.write(glibc_bytes)
+            with open(pnpm_bionic, "wb") as f:
+                f.write(bionic_bytes)
+            with open(pnpm_glibc_bad, "wb") as f:
+                f.write(glibc_bytes)
+
+            self.assertFalse(mod.is_android_bionic_elf(top_addon, want_machine))
+            self.assertTrue(mod.is_android_bionic_elf(pnpm_bionic, want_machine))
+
+            fixed = mod.repair_native_addons({"cs_root": cs_root})
+            self.assertEqual(fixed, 1)
+            self.assertTrue(mod.is_android_bionic_elf(top_addon, want_machine))
+            self.assertEqual(mod.repair_native_addons({"cs_root": cs_root}), 0)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_measure_memory_kb_ignores_shell_command_strings(self):
+        mod = self._load_code_server_module()
+        # Even if a bash command line references code-server and 127.0.0.1:18080,
+        # measure_memory_kb must never match our own PID or parent shell PID.
+        _, pids = mod.measure_memory_kb(18080)
+        self.assertNotIn(os.getpid(), pids)
+        self.assertNotIn(os.getppid(), pids)
+
+
 if __name__ == "__main__":
     unittest.main()

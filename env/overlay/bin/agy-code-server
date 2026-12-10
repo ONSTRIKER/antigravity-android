@@ -123,14 +123,21 @@ def measure_memory_kb(port):
     total_kb = 0
     pids = []
     target = f"127.0.0.1:{port}"
+    skip_pids = {os.getpid(), os.getppid()}
     try:
         for entry in os.listdir("/proc"):
             if not entry.isdigit():
                 continue
+            pid = int(entry)
+            if pid in skip_pids:
+                continue
             try:
-                cmd = open(f"/proc/{entry}/cmdline", "rb").read().decode("utf-8", "ignore")
-                if "code-server" in cmd and (target in cmd or "entry" in cmd or "extensionHost" in cmd or "bootstrap-fork" in cmd):
-                    pids.append(int(entry))
+                raw_cmd = open(f"/proc/{entry}/cmdline", "rb").read().decode("utf-8", "ignore")
+                argv0 = os.path.basename(raw_cmd.split("\x00", 1)[0])
+                if argv0 not in ("node", "code-server") and not argv0.startswith("node-"):
+                    continue
+                if "code-server" in raw_cmd and (target in raw_cmd or "entry" in raw_cmd or "extensionHost" in raw_cmd or "bootstrap-fork" in raw_cmd):
+                    pids.append(pid)
                     for line in open(f"/proc/{entry}/status", "r", errors="ignore"):
                         if line.startswith("VmRSS:"):
                             parts = line.split()
@@ -233,6 +240,21 @@ def elf_machine(path):
         return None
 
 
+def is_android_bionic_elf(path, want_machine):
+    """Return True iff path is an ELF binary matching want_machine AND linked for Android Bionic (not glibc/musl)."""
+    if elf_machine(path) != want_machine:
+        return False
+    try:
+        with open(path, "rb") as f:
+            data = f.read()
+    except Exception:
+        return False
+    for bad in (b"libc.so.6\x00", b"libstdc++.so.6\x00", b"libc.musl-", b"ld-linux-"):
+        if bad in data:
+            return False
+    return (b"libc.so\x00" in data) or (b"Android\x00" in data)
+
+
 def repair_native_addons(paths):
     arch = ARCH_MAP.get(os.uname().machine)
     want_machine = MACHINE_MAP.get(arch)
@@ -252,7 +274,7 @@ def repair_native_addons(paths):
             fp = os.path.join(root, fn)
             if os.path.islink(fp):
                 continue
-            if elf_machine(fp) == want_machine:
+            if is_android_bionic_elf(fp, want_machine):
                 idx = fp.rfind(marker)
                 if idx != -1:
                     pnpm_good[fp[idx + len(marker):]] = fp
@@ -261,11 +283,11 @@ def repair_native_addons(paths):
     for rel, src in sorted(pnpm_good.items()):
         dst = os.path.join(nm, rel)
         if os.path.exists(dst) and not os.path.islink(dst):
-            if elf_machine(dst) != want_machine:
+            if not is_android_bionic_elf(dst, want_machine):
                 shutil.copy2(src, dst)
                 fixed += 1
                 obj_dst = os.path.join(os.path.dirname(dst), "obj.target", os.path.basename(dst))
-                if os.path.exists(obj_dst) and elf_machine(obj_dst) != want_machine:
+                if os.path.exists(obj_dst) and not is_android_bionic_elf(obj_dst, want_machine):
                     shutil.copy2(src, obj_dst)
     return fixed
 
@@ -560,6 +582,9 @@ def cmd_start(paths, port=DEFAULT_PORT, folder=None, theme=None):
     if os.path.isfile(paths["cert"]):
         env["SSL_CERT_FILE"] = paths["cert"]
         env["CURL_CA_BUNDLE"] = paths["cert"]
+    openssl_cnf = os.path.join(paths["prefix"], "etc", "tls", "openssl.cnf")
+    if os.path.isfile(openssl_cnf):
+        env["OPENSSL_CONF"] = openssl_cnf
     env["TESSDATA_PREFIX"] = os.path.join(paths["prefix"], "share", "tessdata")
 
     cmd = [
