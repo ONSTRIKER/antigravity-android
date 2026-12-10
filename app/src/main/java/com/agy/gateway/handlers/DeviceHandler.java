@@ -1,5 +1,6 @@
 package com.agy.gateway.handlers;
 
+import android.app.ActivityManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
@@ -62,9 +63,19 @@ public final class DeviceHandler {
             File filesDir = context.getFilesDir();
             resp.put("storage_free_mb", filesDir.getUsableSpace() / (1024 * 1024));
 
-            // Memory
+            // Memory (report real Android system available RAM; keep JVM heap separately)
             Runtime rt = Runtime.getRuntime();
-            resp.put("memory_free_mb", (rt.maxMemory() - (rt.totalMemory() - rt.freeMemory())) / (1024 * 1024));
+            long jvmHeapFreeMb = (rt.maxMemory() - (rt.totalMemory() - rt.freeMemory())) / (1024 * 1024);
+            resp.put("jvm_heap_free_mb", jvmHeapFreeMb);
+            ActivityManager am = (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
+            if (am != null) {
+                ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
+                am.getMemoryInfo(mi);
+                resp.put("memory_free_mb", mi.availMem / (1024 * 1024));
+                resp.put("memory_total_mb", mi.totalMem / (1024 * 1024));
+            } else {
+                resp.put("memory_free_mb", jvmHeapFreeMb);
+            }
         } catch (Exception e) {
             try {
                 resp.put("ok", false);

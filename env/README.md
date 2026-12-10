@@ -248,6 +248,7 @@ env/
    - [x] Генерировать runtime-мосты только для тех файлов, которые были добавлены текущим установленным пакетом (из списка `$pkg_files`), а не для всех файлов каталога `$PREFIX/bin` (выполнено в Заходе 1).
    - [x] Пропускать каталоги при передаче списка файлов `.deb` в `rewrite_prefix()` через `stdin` (`env/pkg/lib/util.sh`), устраняя рекурсивный `grep -r`/`sed -i` по всему `$PREFIX` на каждый распакованный пакет.
    - [x] Устранить гонку записи `last_cron_min` (`TASKS_LOCK` + сохранение до запуска воркеров) и дублирование логов в `env/overlay/lib/daemon/{scheduler,executor}.py`, а также принудительно задавать `GODEBUG=netdns=cgo` и `SSL_CERT_FILE` в `env/overlay/bin/agy-mcp-{room,github}`.
+   - [x] Экспортировать `GODEBUG=netdns=cgo`, `TESSDATA_PREFIX`, `ANDROID_USER_HOME`, `ANDROID_PREFS_ROOT`, `ANDROID_SDK_HOME` и `GRADLE_OPTS` (`-Duser.home` / `-Djava.io.tmpdir`) в `env/overlay/etc/profile.d/00-env.sh` (устраняет обращение OpenJDK/Gradle к `/data/data/com.termux/files/home/.android`).
 4. **Интеграция LSE-компонентов:**
    - Добавить цель `liblse_compat` в `env/build.sh`.
    - При необходимости использования LSE-эмуляции в Bionic предусмотреть явную сборку `liblse_compat_bionic.so` через Android NDK без зависимостей от `libc.so.6`.

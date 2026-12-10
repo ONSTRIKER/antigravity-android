@@ -35,7 +35,7 @@ public final class ShellBridgeInstaller {
     /** Records which prefix the bulk bridges were generated for. Bump when the
      *  bridge script format changes so a warm launch regenerates them once. */
     private static final String BRIDGE_MARKER = ".agy-bridges";
-    private static final int BRIDGE_FORMAT = 9;
+    private static final int BRIDGE_FORMAT = 10;
 
     private ShellBridgeInstaller() {
     }
@@ -303,6 +303,9 @@ public final class ShellBridgeInstaller {
         sb.append("export PAGER=\"cat\"\n");
         sb.append("export TESSDATA_PREFIX=\"$PREFIX/share/tessdata\"\n");
         sb.append("export ANDROID_USER_HOME=\"$(dirname \"$PREFIX\")/.android\"\n");
+        sb.append("export ANDROID_PREFS_ROOT=\"$(dirname \"$PREFIX\")\"\n");
+        sb.append("export ANDROID_SDK_HOME=\"$(dirname \"$PREFIX\")\"\n");
+        sb.append("export GRADLE_OPTS=\"${GRADLE_OPTS:--Duser.home=$(dirname \"$PREFIX\") -Djava.io.tmpdir=$PREFIX/tmp}\"\n");
         sb.append("if [ -x \"$PREFIX/bin/").append(target).append("\" ]; then\n");
         sb.append("  exec \"$PREFIX/bin/").append(target).append("\" \"$@\"\n");
         sb.append("else\n");
@@ -488,6 +491,9 @@ public final class ShellBridgeInstaller {
         sb.append("export GODEBUG=\"netdns=cgo\"\n");
         sb.append("export TESSDATA_PREFIX=\"$PREFIX/share/tessdata\"\n");
         sb.append("export ANDROID_USER_HOME=\"$HOME_DIR/.android\"\n");
+        sb.append("export ANDROID_PREFS_ROOT=\"$HOME_DIR\"\n");
+        sb.append("export ANDROID_SDK_HOME=\"$HOME_DIR\"\n");
+        sb.append("export GRADLE_OPTS=\"${GRADLE_OPTS:--Duser.home=$HOME_DIR -Djava.io.tmpdir=$PREFIX/tmp}\"\n");
         sb.append("export LANG=\"C.UTF-8\"\n");
         sb.append("WAIT=0\n");
         sb.append("while { [ ! -x \"$PREFIX/bin/python3\" ] || [ ! -f \"$PREFIX/bin/").append(scriptName).append("\" ]; } && [ \"$WAIT\" -lt 10 ]; do\n");
@@ -530,6 +536,9 @@ public final class ShellBridgeInstaller {
         sb.append("export GODEBUG=\"netdns=cgo\"\n");
         sb.append("export TESSDATA_PREFIX=\"$PREFIX/share/tessdata\"\n");
         sb.append("export ANDROID_USER_HOME=\"$HOME_DIR/.android\"\n");
+        sb.append("export ANDROID_PREFS_ROOT=\"$HOME_DIR\"\n");
+        sb.append("export ANDROID_SDK_HOME=\"$HOME_DIR\"\n");
+        sb.append("export GRADLE_OPTS=\"${GRADLE_OPTS:--Duser.home=$HOME_DIR -Djava.io.tmpdir=$PREFIX/tmp}\"\n");
         sb.append("export LANG=\"C.UTF-8\"\n");
         sb.append("WAIT=0\n");
         sb.append("while [ ! -x \"$PREFIX/bin/").append(target).append("\" ]");
