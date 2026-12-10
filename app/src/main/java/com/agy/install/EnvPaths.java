@@ -39,6 +39,11 @@ public final class EnvPaths {
             Pattern.compile("^#![ \\t]*/usr/bin/env[ \\t]+([^ \\t\\r\\n]+)(.*)$");
     public static final Pattern ENV_SHEBANG_LINES =
             Pattern.compile("(?m)^#![ \\t]*/usr/bin/env[ \\t]+([^ \\t\\r\\n]+)([^\\n]*)$");
+    /** POSIX /bin/sh shebang pattern (Android Bionic uses /system/bin/sh). */
+    public static final Pattern BIN_SH_SHEBANG =
+            Pattern.compile("^#![ \\t]*/bin/sh(?:[ \\t].*)?$");
+    public static final Pattern BIN_SH_SHEBANG_LINES =
+            Pattern.compile("(?m)^#![ \\t]*/bin/sh(?=[ \\t]|$)");
     /** Any app-private prefix ending at the usr path component. */
     public static final Pattern TERMUX_ANY_PREFIX =
             Pattern.compile(ANDROID_PREFIX_REGEX + "(?=/|$)");
