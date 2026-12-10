@@ -1,4 +1,4 @@
-# Antigravity for Android v2.10.0
+# Antigravity for Android v2.10.1
 
 ## Спецификация пакетов релиза
 
@@ -10,8 +10,11 @@
 
 ---
 
-## Изменения и исправления (v2.10.0)
+## Изменения и исправления (v2.10.1)
 
+* **Исправление сборщика `05_stage_assets.py` и страховка `06_package.sh`:**
+  * Исправлен парсер флага `--arch <aarch64|x86_64>` в `modules/builder/05_stage_assets.py`, который ранее перезаписывал `staging_dir` аргументом архитектуры (`aarch64`), оставляя `build/staging/assets` пустым при сборке из `build_apk.sh`.
+  * В `modules/builder/06_package.sh` добавлена обязательная проверка наличия `assets/{runtime,web,env}` перед упаковкой APK.
 * **Полноценная встроенная VS Code IDE (`code-server` 4.149.1 / Code 1.149.1) + Dual-Mode переключатель с офлайн Monaco (`agy-code-server`, `IdeWorkspaceHandler.java`, `LoopbackSidecarProxy.java`, `ide_panel.js`):**
   * Встроенная панель `IDE` (`Ctrl+Shift+E` / `Alt+I` / вкладка `IDE` / Settings → Android Tools) теперь по умолчанию запускает **Full VS Code (`code-server`)** прямо на нативном Android Bionic loopback (`127.0.0.1:18080`, ~130 МБ RSS) с полноценным рабочим пространством VS Code, магазином расширений OpenVSX, полными LSP, встроенным bash-терминалом (`node-pty`), ripgrep-поиском и нативным Git — и позволяет в 1 клик переключаться между **VS Code** и мгновенным офлайн **Monaco**.
   * **Установщик и менеджер `agy-code-server` (`aarch64` и `x86_64`):** автоматическая загрузка нативных пакетов `nodejs-24` + `code-server` из Termux User Repository с проверкой SHA-256, релокацией путей в `$PREFIX`, автоматическим исправлением нативных `.node` аддонов (`spdlog.node`, `watchdog.node`, `watcher.node`, `vscode-sqlite3.node`, `pty.node` из `.pnpm`) для исключения ошибок `dlopen`, а также чистыми настройками по умолчанию (скрытая боковая панель Copilot, bash-профиль, отключенная телеметрия).

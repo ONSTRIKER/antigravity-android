@@ -68,14 +68,25 @@ def stage_assets(staging_dir, no_bypass=False):
 
 def main():
     staging_dir = os.path.join(PROJECT_ROOT, "build", "staging")
+    staging_set = False
     no_bypass = (os.environ.get("NO_BYPASS") == "1") or (os.environ.get("SKIP_GATES") == "1")
-    for arg in sys.argv[1:]:
+    argv = sys.argv[1:]
+    i = 0
+    while i < len(argv):
+        arg = argv[i]
         if arg in ("--no-bypass", "--nobypass", "--skip-gates", "--no-gates", "--standard"):
             no_bypass = True
         elif arg in ("--bypass", "--region-bypass", "--with-bypass"):
             no_bypass = False
-        elif not arg.startswith("-"):
+        elif arg == "--arch" and i + 1 < len(argv):
+            os.environ["TARGET_ARCH"] = argv[i + 1]
+            i += 1
+        elif arg.startswith("--arch="):
+            os.environ["TARGET_ARCH"] = arg.split("=", 1)[1]
+        elif not arg.startswith("-") and not staging_set:
             staging_dir = arg
+            staging_set = True
+        i += 1
     stage_assets(staging_dir, no_bypass=no_bypass)
 
 
