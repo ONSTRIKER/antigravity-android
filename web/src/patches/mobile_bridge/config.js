@@ -17,7 +17,10 @@ var STORAGE_KEYS = {
   desktopMode: 'ag_desktop_mode',
   extraKeys: 'ag_extra_keys_visible',
   pillTop: 'ag_mb_pill_top',
-  previewPort: 'ag_mb_preview_port'
+  previewPort: 'ag_mb_preview_port',
+  ideWidth: 'ag_ide_split_pct',
+  ideMode: 'ag_ide_mode',
+  ideWorkspace: 'ag_ide_workspace'
 };
 
 var PREVIEW_PRESETS = [3000, 5173, 8000, 8080];
@@ -25,6 +28,8 @@ var PREVIEW_PRESETS = [3000, 5173, 8000, 8080];
 var state = {
   installed: false,
   drawerOpen: false,
+  ideOpen: false,
+  ideMode: 'vscode',
   lastEditable: null,
   lastTerminal: null,
   pendingShare: null,

@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - x86_64-port
+    tags:
+      - 'v*-x86_64'
   workflow_dispatch:
     inputs:
       core_url:
@@ -16,7 +18,7 @@ on:
         default: '2.36.0'
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-x86_64:
@@ -288,13 +290,23 @@ jobs:
           AGY_GLIBC_DIR: ${{ github.workspace }}/tmp_x86_64/glibc
           AGY_BOOTSTRAP_ZIP: ${{ github.workspace }}/tmp_x86_64/bootstrap-x86_64.zip
         run: |
-          bash build.sh --arch x86_64 --out dist/antigravity-v2.8.2-x86_64.apk
+          APP_VER="$(grep '^APP_VERSION_NAME=' config/app.env | cut -d= -f2)"
+          APK_NAME="antigravity-v${APP_VER}.apk"
+          echo "APP_VER=$APP_VER" >> "$GITHUB_ENV"
+          echo "APK_NAME=$APK_NAME" >> "$GITHUB_ENV"
+          bash build.sh --arch x86_64 --out "dist/${APK_NAME}"
+          APK_BYTES="$(stat -c%s "dist/${APK_NAME}")"
+          echo "[CI] Built dist/${APK_NAME} (${APK_BYTES} bytes)"
+          if [ "$APK_BYTES" -lt 104857600 ]; then
+            echo "[FATAL] x86_64 APK unexpectedly small (${APK_BYTES} bytes < 100 MB)!" >&2
+            exit 1
+          fi
 
       - name: Live x86_64 APK & Runtime Smoke Test
         run: |
           rm -rf tmp_x86_64/apk_check tmp_x86_64/boot_check
           mkdir -p tmp_x86_64/apk_check tmp_x86_64/boot_check
-          unzip -q dist/antigravity-v2.8.2-x86_64.apk -d tmp_x86_64/apk_check
+          unzip -q "dist/${APK_NAME}" -d tmp_x86_64/apk_check
 
           echo "[SMOKE] Scanning EVERY file in assets/runtime/ and assets/env/ for stray ARM64 ELFs..."
           while IFS= read -r -d '' f; do
@@ -408,9 +420,9 @@ jobs:
 
       - name: Verify APK Signature & Compute Checksums
         run: |
-          apksigner verify --verbose dist/antigravity-v2.8.2-x86_64.apk
+          apksigner verify --verbose "dist/${APK_NAME}"
           cd dist
-          sha256sum antigravity-v2.8.2-x86_64.apk > SHA256SUMS-x86_64.txt
+          sha256sum "${APK_NAME}" > SHA256SUMS-x86_64.txt
           cat SHA256SUMS-x86_64.txt
 
       - name: Upload x86_64 APK Artifact
@@ -418,5 +430,22 @@ jobs:
         with:
           name: antigravity-x86_64-apk
           path: |
-            dist/antigravity-v2.8.2-x86_64.apk
+            dist/antigravity-v*.apk
             dist/SHA256SUMS-x86_64.txt
+
+      - name: Publish x86_64 GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: ${{ format('Antigravity for Android {0} (Intel x86_64)', github.ref_name) }}
+          make_latest: false
+          files: |
+            dist/antigravity-v*.apk
+            dist/SHA256SUMS-x86_64.txt
+          body: |
+            ### Native Intel `x86_64` Release (`com.agy`, Googlebook Core Ultra 5)
+
+            * **Fixed Upgrade Crash (`CoreInstaller.wipe()`):** Uses `Os.lstat()` + `Os.chmod(0700)` + `Os.remove()` so dangling symlinks and read-only `0555` `termux-glibc` directories clean up safely during in-place upgrades without touching `~/.gemini`.
+            * **Full Embedded VS Code (`code-server` 4.149.1 / Code 1.149.1) + Offline Monaco Dual-Mode IDE:** Docked resizable split-pane (`Ctrl+Shift+E` / `Alt+I` / right-edge `IDE` tab / Settings → Android Tools) with 1-tap native `x86_64` `agy-code-server` install, workspace picker, live RAM/Stop control, fullscreen pop-out, and `LoopbackSidecarProxy` `Content-Length`/`X-Frame-Options` fixes.
+            * **Intel `x86_64` Runtime (`core v2.36.0`):** Native `x86_64` `language_server`, `termux-glibc`, `libseccomp_compat.so`, `bootstrap-x86_64.zip`, `desktop_clipboard.js`, and `BRIDGE_FORMAT=10` OpenJDK/RAM fixes — verified by live `ubuntu-latest` pinned-TLS smoke test and zero-ARM64 ELF scan.

@@ -1,0 +1,451 @@
+name: Build Antigravity x86_64 APK
+
+on:
+  push:
+    branches:
+      - x86_64-port
+    tags:
+      - 'v*-x86_64'
+  workflow_dispatch:
+    inputs:
+      core_url:
+        description: 'Upstream Linux x64 Antigravity tarball URL'
+        required: false
+        default: 'https://storage.googleapis.com/antigravity-public/antigravity-hub/2.36.0-5596661662220288/linux-x64/Antigravity.tar.gz'
+      core_version:
+        description: 'CORE_VERSION override matching upstream tarball'
+        required: false
+        default: '2.36.0'
+
+permissions:
+  contents: write
+
+jobs:
+  build-x86_64:
+    name: Build & Smoke-Test Native x86_64 APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          lfs: true
+
+      - name: Setup Java JDK (Java 17)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Python 3
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Android Build Tools & System Utilities
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y aapt zipalign apksigner file zip unzip gzip binutils clang lld dpkg
+
+      - name: Prepare Android SDK Tools & Debug Keystore
+        run: |
+          mkdir -p tools
+
+          if [ ! -f "tools/debug.keystore" ]; then
+            echo "[CI] Generating debug keystore..."
+            keytool -genkey -v -keystore tools/debug.keystore \
+              -storepass android -alias androiddebugkey -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+          if [ ! -f "tools/android.jar" ]; then
+            echo "[CI] Fetching android.jar (API 28)..."
+            curl -fsSL -o tools/android.jar "https://github.com/Sable/android-platforms/raw/master/android-28/android.jar" || \
+            curl -fsSL -o tools/android.jar "https://raw.githubusercontent.com/iBotPeaches/platform_frameworks_base/master/android-28.jar"
+          fi
+
+          if [ ! -f "tools/r8.jar" ]; then
+            echo "[CI] Fetching r8.jar..."
+            curl -fsSL -o tools/r8.jar "https://dl.google.com/dl/android/maven2/com/android/tools/r8/8.2.42/r8-8.2.42.jar"
+          fi
+
+      - name: Fetch Official x86_64 Antigravity Core & Collect x86_64 glibc
+        env:
+          CORE_URL: ${{ inputs.core_url || 'https://storage.googleapis.com/antigravity-public/antigravity-hub/2.36.0-5596661662220288/linux-x64/Antigravity.tar.gz' }}
+        run: |
+          rm -rf tmp_x86_64
+          mkdir -p tmp_x86_64/upstream tmp_x86_64/pkg tmp_x86_64/glibc/etc
+
+          echo "[CI] Downloading $CORE_URL..."
+          curl -fsSL -o tmp_x86_64/Antigravity.tar.gz "$CORE_URL"
+          tar -xzf tmp_x86_64/Antigravity.tar.gz -C tmp_x86_64/upstream
+
+          echo "[CI] Searching for language_server binary..."
+          LS_BIN=""
+          LS_SIZE=0
+          while IFS= read -r -d '' cand; do
+            desc="$(file -b "$cand" || true)"
+            sz="$(stat -c '%s' "$cand")"
+            echo "  candidate ($sz bytes): $cand -> $desc"
+            if [[ "$desc" == *"ELF 64-bit"* && "$desc" == *"x86-64"* ]]; then
+              if [ "$sz" -gt "$LS_SIZE" ]; then
+                LS_BIN="$cand"
+                LS_SIZE="$sz"
+              fi
+            fi
+          done < <(find tmp_x86_64/upstream -type f -name "*language_server*" -print0)
+
+          if [ -z "$LS_BIN" ]; then
+            echo "[FATAL] Failed to find x86-64 ELF language_server binary!" >&2
+            find tmp_x86_64/upstream -maxdepth 5 >&2
+            exit 1
+          fi
+
+          echo "[CI] Selected language_server: $LS_BIN ($LS_SIZE bytes)"
+          file "$LS_BIN"
+          ldd "$LS_BIN"
+
+          echo "[CI] Checking repo version/config expectations..."
+          cat config/app.env
+          cat modules/core/spec/version.env
+          cat env/overlay/etc/pkg/repo.conf
+          find tmp_x86_64/upstream -maxdepth 4 -name "product.json" -exec head -n 30 {} + || true
+
+          # Archive as language_server.tar.gz with basename "language_server" expected by extractor.py
+          cp -f "$LS_BIN" tmp_x86_64/pkg/language_server
+          chmod 755 tmp_x86_64/pkg/language_server
+          tar -czf tmp_x86_64/language_server.tar.gz -C tmp_x86_64/pkg language_server
+
+          echo "[CI] Downloading Android-seccomp-safe termux-glibc x86_64 libraries..."
+          python3 - <<'PY'
+          import os, re, subprocess, urllib.request
+          os.makedirs("tmp_x86_64/tglibc_debs", exist_ok=True)
+          os.makedirs("tmp_x86_64/tglibc_root", exist_ok=True)
+          base = "https://packages-cf.termux.dev/apt/termux-glibc"
+          req = urllib.request.Request(f"{base}/dists/glibc/stable/binary-x86_64/Packages", headers={"User-Agent": "curl/8.5.0"})
+          raw = urllib.request.urlopen(req, timeout=30).read().decode("utf-8", "replace")
+          for stanza in raw.split("\n\n"):
+              m_pkg = re.search(r"^Package:\s*(\S+)", stanza, re.M)
+              if not m_pkg or m_pkg.group(1) not in ("glibc", "gcc-libs-glibc"):
+                  continue
+              m_fn = re.search(r"^Filename:\s*(\S+)", stanza, re.M)
+              url = f"{base}/{m_fn.group(1)}"
+              deb = os.path.join("tmp_x86_64/tglibc_debs", f"{m_pkg.group(1)}.deb")
+              subprocess.check_call(["curl", "-fsSL", "-o", deb, url])
+              subprocess.check_call(["dpkg-deb", "-x", deb, "tmp_x86_64/tglibc_root"])
+          PY
+
+          GLIBC_LIB="$(dirname "$(find tmp_x86_64/tglibc_root -name "libc.so.6" | head -n 1)")"
+          LOADER_BIN="$(find tmp_x86_64/tglibc_root -name "ld-linux-x86-64.so.2" | head -n 1)"
+          cp -L "$LOADER_BIN" tmp_x86_64/glibc/ld-linux-x86-64.so.2
+
+          GLIBC_LIBS=(
+            libc.so.6
+            libm.so.6
+            libdl.so.2
+            libpthread.so.0
+            librt.so.1
+            libresolv.so.2
+            libnss_dns.so.2
+            libnss_files.so.2
+            libgcc_s.so.1
+          )
+          for libname in "${GLIBC_LIBS[@]}"; do
+            if [ -e "$GLIBC_LIB/$libname" ]; then
+              cp -L "$GLIBC_LIB/$libname" "tmp_x86_64/glibc/$libname"
+            else
+              echo "[FATAL] Expected shared library missing from termux-glibc: $libname" >&2
+              exit 1
+            fi
+          done
+
+          python3 modules/core/shims/seccomp/patch_ld_linux_x86_64.py tmp_x86_64/glibc/ld-linux-x86-64.so.2
+          bash modules/core/shims/seccomp/build_seccomp_compat.sh tmp_x86_64/glibc/libseccomp_compat.so
+
+          test -f tmp_x86_64/glibc/ld-linux-x86-64.so.2
+          test -f tmp_x86_64/glibc/libseccomp_compat.so
+          test -f tmp_x86_64/glibc/libc.so.6
+          cp -f modules/core/glibc/etc/* tmp_x86_64/glibc/etc/
+          ls -lh tmp_x86_64/glibc/
+
+      - name: Verify Core TLS Certificate Match
+        env:
+          CORE_VERSION: ${{ inputs.core_version || '2.36.0' }}
+        run: |
+          CERT_FILE="app/src/main/res/raw/agy_core_cert.pem"
+          mkdir -p tmp_x86_64/cert_home tmp_x86_64/cert_tmp tmp_x86_64/cert_home/.gemini/antigravity-app-ci
+          chmod +x tmp_x86_64/glibc/* tmp_x86_64/pkg/language_server
+
+          env -i \
+            HOME="$PWD/tmp_x86_64/cert_home" \
+            TMPDIR="$PWD/tmp_x86_64/cert_tmp" \
+            PATH="/usr/bin:/bin" \
+            LANG="C.UTF-8" \
+            GODEBUG="netdns=go" \
+            ANTIGRAVITY_VSCODE_HOST="1" \
+            SSL_CERT_FILE="/etc/ssl/certs/ca-certificates.crt" \
+            "$PWD/tmp_x86_64/glibc/ld-linux-x86-64.so.2" \
+            --library-path "$PWD/tmp_x86_64/glibc" \
+            "$PWD/tmp_x86_64/pkg/language_server" \
+            --standalone \
+            --override_ide_name antigravity \
+            --subclient_type hub \
+            --override_ide_version "$CORE_VERSION" \
+            --override_user_agent_name antigravity \
+            --https_server_port 45199 \
+            --csrf_token ci-cert-check \
+            --app_data_dir antigravity-app-ci \
+            --enable_sidecars > tmp_x86_64/cert_core.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill -TERM "$SERVER_PID" 2>/dev/null || true; wait "$SERVER_PID" 2>/dev/null || true' EXIT
+
+          READY=0
+          for i in $(seq 1 60); do
+            if ! kill -0 "$SERVER_PID" 2>/dev/null; then
+              echo "[FATAL] Upstream x86_64 language_server exited early:" >&2
+              cat tmp_x86_64/cert_core.log >&2 || true
+              exit 1
+            fi
+            if openssl s_client -showcerts -connect 127.0.0.1:45199 -servername localhost </dev/null >tmp_x86_64/s_client.out 2>/dev/null; then
+              if grep -q "BEGIN CERTIFICATE" tmp_x86_64/s_client.out; then
+                READY=1
+                break
+              fi
+            fi
+            sleep 0.5
+          done
+
+          if [ "$READY" -ne 1 ]; then
+            echo "[FATAL] Timed out waiting for HTTPS TLS on 127.0.0.1:45199:" >&2
+            cat tmp_x86_64/cert_core.log >&2 || true
+            exit 1
+          fi
+
+          openssl x509 -in tmp_x86_64/s_client.out -outform PEM > tmp_x86_64/live_cert.pem
+          EXPECTED_FP="$(openssl x509 -in "$CERT_FILE" -noout -fingerprint -sha256)"
+          LIVE_FP="$(openssl x509 -in tmp_x86_64/live_cert.pem -noout -fingerprint -sha256)"
+          echo "[CI] Bundled cert $EXPECTED_FP"
+          echo "[CI] Live x64 cert $LIVE_FP"
+
+          if [ "$EXPECTED_FP" != "$LIVE_FP" ]; then
+            echo "::warning::2.36.0 x86_64 TLS cert differs from repo $CERT_FILE; updating staged cert for APK build!"
+            cp -f tmp_x86_64/live_cert.pem "$CERT_FILE"
+          fi
+
+          kill -TERM "$SERVER_PID" 2>/dev/null || true
+          wait "$SERVER_PID" 2>/dev/null || true
+          trap - EXIT
+
+      - name: Download Termux bootstrap-x86_64.zip
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+
+          url = "https://api.github.com/repos/termux/termux-packages/releases?per_page=10"
+          req = urllib.request.Request(url, headers={
+              "Accept": "application/vnd.github+json",
+              "User-Agent": "antigravity-android-ci",
+          })
+          token = os.environ.get("GITHUB_TOKEN")
+          if token:
+              req.add_header("Authorization", f"Bearer {token}")
+
+          with urllib.request.urlopen(req, timeout=30) as resp:
+              releases = json.loads(resp.read().decode("utf-8"))
+
+          asset_url = None
+          tag_name = None
+          for rel in releases:
+              for asset in rel.get("assets", []):
+                  if asset.get("name") == "bootstrap-x86_64.zip":
+                      asset_url = asset.get("browser_download_url")
+                      tag_name = rel.get("tag_name")
+                      break
+              if asset_url:
+                  break
+
+          if not asset_url:
+              raise SystemExit("bootstrap-x86_64.zip not found in recent termux/termux-packages releases")
+
+          print(f"[CI] Downloading {tag_name}: {asset_url}")
+          urllib.request.urlretrieve(asset_url, "tmp_x86_64/bootstrap-x86_64.zip")
+          PY
+
+          unzip -l tmp_x86_64/bootstrap-x86_64.zip | grep -qE '[[:space:]]bin/bash$'
+          if ! unzip -l tmp_x86_64/bootstrap-x86_64.zip | grep -qE '[[:space:]]lib/libtermux-exec\.so$'; then
+            unzip -l tmp_x86_64/bootstrap-x86_64.zip | grep -qE '[[:space:]]lib/libtermux-exec-ld-preload\.so$'
+            unzip -p tmp_x86_64/bootstrap-x86_64.zip SYMLINKS.txt | grep -q 'lib/libtermux-exec\.so'
+          fi
+          echo "[OK] bootstrap-x86_64.zip contains bin/bash and lib/libtermux-exec.so"
+
+      - name: Build Native x86_64 APK
+        env:
+          TARGET_ARCH: x86_64
+          CORE_VERSION: ${{ inputs.core_version || '2.36.0' }}
+          AGY_CORE_ARCHIVE: ${{ github.workspace }}/tmp_x86_64/language_server.tar.gz
+          AGY_GLIBC_DIR: ${{ github.workspace }}/tmp_x86_64/glibc
+          AGY_BOOTSTRAP_ZIP: ${{ github.workspace }}/tmp_x86_64/bootstrap-x86_64.zip
+        run: |
+          APP_VER="$(grep '^APP_VERSION_NAME=' config/app.env | cut -d= -f2)"
+          APK_NAME="antigravity-v${APP_VER}.apk"
+          echo "APP_VER=$APP_VER" >> "$GITHUB_ENV"
+          echo "APK_NAME=$APK_NAME" >> "$GITHUB_ENV"
+          bash build.sh --arch x86_64 --out "dist/${APK_NAME}"
+          APK_BYTES="$(stat -c%s "dist/${APK_NAME}")"
+          echo "[CI] Built dist/${APK_NAME} (${APK_BYTES} bytes)"
+          if [ "$APK_BYTES" -lt 104857600 ]; then
+            echo "[FATAL] x86_64 APK unexpectedly small (${APK_BYTES} bytes < 100 MB)!" >&2
+            exit 1
+          fi
+
+      - name: Live x86_64 APK & Runtime Smoke Test
+        run: |
+          rm -rf tmp_x86_64/apk_check tmp_x86_64/boot_check
+          mkdir -p tmp_x86_64/apk_check tmp_x86_64/boot_check
+          unzip -q "dist/${APK_NAME}" -d tmp_x86_64/apk_check
+
+          echo "[SMOKE] Scanning EVERY file in assets/runtime/ and assets/env/ for stray ARM64 ELFs..."
+          while IFS= read -r -d '' f; do
+            desc="$(file -b "$f" || true)"
+            if [[ "$desc" == *"ARM aarch64"* ]] || [[ "$desc" == *"ARM, EABI"* ]]; then
+              echo "[FATAL] Non-x86_64 ARM ELF found in x86_64 APK: $f -> $desc" >&2
+              exit 1
+            fi
+          done < <(find tmp_x86_64/apk_check/assets/runtime tmp_x86_64/apk_check/assets/env -type f -print0)
+
+          echo "[SMOKE] Checking bootstrap.tar.gz contents..."
+          tar -xzf tmp_x86_64/apk_check/assets/env/bootstrap/bootstrap.tar.gz -C tmp_x86_64/boot_check
+          while IFS= read -r -d '' bf; do
+            bdesc="$(file -b "$bf" || true)"
+            if [[ "$bdesc" == *"ARM aarch64"* ]] || [[ "$bdesc" == *"ARM, EABI"* ]]; then
+              echo "[FATAL] Non-x86_64 ARM ELF found inside bootstrap.tar.gz: $bf -> $bdesc" >&2
+              exit 1
+            fi
+          done < <(find tmp_x86_64/boot_check -type f -print0)
+          file -L tmp_x86_64/boot_check/bin/bash | grep -q "x86-64"
+          file -L tmp_x86_64/boot_check/lib/libtermux-exec.so | grep -q "x86-64"
+
+          echo "[SMOKE] Verifying x86-64 ELF headers on libloader.so and liblanguage_server.so..."
+          file tmp_x86_64/apk_check/assets/runtime/bin/libloader.so | grep -q "x86-64"
+          file tmp_x86_64/apk_check/assets/runtime/bin/liblanguage_server.so | grep -q "x86-64"
+          test -f tmp_x86_64/apk_check/assets/runtime/bin/ld-linux-x86-64.so.2
+          test -f tmp_x86_64/apk_check/assets/runtime/lib/libseccomp_compat.so
+          test ! -f tmp_x86_64/apk_check/assets/runtime/lib/liblse_compat.so
+          test ! -f tmp_x86_64/apk_check/assets/env/overlay/lib/libtermux-exec.so
+          grep -q "PKG_ARCH=x86_64" tmp_x86_64/apk_check/assets/env/overlay/etc/pkg/repo.conf
+
+          echo "[SMOKE] Verifying runtime manifest.json..."
+          python3 modules/core/manifest/manifest_verifier.py \
+            tmp_x86_64/apk_check/assets/runtime/manifest.json \
+            tmp_x86_64/apk_check/assets/runtime
+
+          echo "[SMOKE] Executing libloader.so + liblanguage_server.so --help on ubuntu-latest..."
+          chmod +x tmp_x86_64/apk_check/assets/runtime/bin/* tmp_x86_64/apk_check/assets/runtime/lib/*
+          set +e
+          HELP_OUT="$(env -u LD_LIBRARY_PATH -u LD_PRELOAD \
+            tmp_x86_64/apk_check/assets/runtime/bin/libloader.so \
+            --library-path tmp_x86_64/apk_check/assets/runtime/lib \
+            --preload tmp_x86_64/apk_check/assets/runtime/lib/libseccomp_compat.so \
+            tmp_x86_64/apk_check/assets/runtime/bin/liblanguage_server.so --help 2>&1)"
+          HELP_RC=$?
+          set -e
+          echo "$HELP_OUT" | head -n 30
+          echo "[SMOKE] --help exit code: $HELP_RC"
+          if [ "$HELP_RC" -ne 0 ] && [ "$HELP_RC" -ne 2 ]; then
+            echo "[FATAL] liblanguage_server.so --help failed with exit code $HELP_RC" >&2
+            exit 1
+          fi
+          echo "$HELP_OUT" | grep -q "Usage of"
+
+          echo "[SMOKE] Booting patched APK assets/runtime live on HTTPS port 45198 with strict cert pin..."
+          CORE_VERSION_SMOKE="${{ inputs.core_version || '2.36.0' }}"
+          mkdir -p tmp_x86_64/live_home/.gemini/antigravity-app tmp_x86_64/live_tmp
+          env -i \
+            HOME="$PWD/tmp_x86_64/live_home" \
+            TMPDIR="$PWD/tmp_x86_64/live_tmp" \
+            PATH="$PWD/tmp_x86_64/apk_check/assets/runtime/bin:/usr/bin:/bin" \
+            LANG="C.UTF-8" \
+            LC_ALL="C.UTF-8" \
+            GODEBUG="netdns=go" \
+            ANTIGRAVITY_VSCODE_HOST="1" \
+            SSL_CERT_FILE="$PWD/tmp_x86_64/apk_check/assets/runtime/certs/ca-certificates.crt" \
+            "$PWD/tmp_x86_64/apk_check/assets/runtime/bin/libloader.so" \
+            --library-path "$PWD/tmp_x86_64/apk_check/assets/runtime/lib" \
+            --preload "$PWD/tmp_x86_64/apk_check/assets/runtime/lib/libseccomp_compat.so" \
+            "$PWD/tmp_x86_64/apk_check/assets/runtime/bin/liblanguage_server.so" \
+            --standalone \
+            --override_ide_name antigravity \
+            --subclient_type hub \
+            --override_ide_version "$CORE_VERSION_SMOKE" \
+            --override_user_agent_name antigravity \
+            --https_server_port 45198 \
+            --csrf_token ci-live-smoke \
+            --app_data_dir antigravity-app \
+            --web_bundle_path "$PWD/tmp_x86_64/apk_check/assets/web" \
+            --enable_sidecars > tmp_x86_64/live_core.log 2>&1 &
+          LIVE_PID=$!
+          trap 'kill -TERM "$LIVE_PID" 2>/dev/null || true; wait "$LIVE_PID" 2>/dev/null || true' EXIT
+
+          LIVE_STATUS=""
+          for i in $(seq 1 60); do
+            if ! kill -0 "$LIVE_PID" 2>/dev/null; then
+              echo "[FATAL] Patched x86_64 runtime exited early:" >&2
+              cat tmp_x86_64/live_core.log >&2 || true
+              exit 1
+            fi
+            LIVE_STATUS="$(curl -sS --cacert app/src/main/res/raw/agy_core_cert.pem -o /dev/null -w "%{http_code}" https://127.0.0.1:45198/ || true)"
+            if [[ "$LIVE_STATUS" =~ ^[1-5][0-9][0-9]$ ]]; then
+              echo "[SMOKE] Patched x86_64 HTTPS server responded (pinned TLS HTTP $LIVE_STATUS)"
+              break
+            fi
+            sleep 0.5
+          done
+
+          if ! [[ "$LIVE_STATUS" =~ ^[1-5][0-9][0-9]$ ]]; then
+            echo "[FATAL] Patched x86_64 HTTPS server failed pinned TLS probe!" >&2
+            cat tmp_x86_64/live_core.log >&2 || true
+            exit 1
+          fi
+
+          head -n 25 tmp_x86_64/live_core.log || true
+          kill -TERM "$LIVE_PID" 2>/dev/null || true
+          wait "$LIVE_PID" 2>/dev/null || true
+          trap - EXIT
+
+          echo "[OK] Live x86_64 APK smoke test PASSED!"
+
+      - name: Verify APK Signature & Compute Checksums
+        run: |
+          apksigner verify --verbose "dist/${APK_NAME}"
+          cd dist
+          sha256sum "${APK_NAME}" > SHA256SUMS-x86_64.txt
+          cat SHA256SUMS-x86_64.txt
+
+      - name: Upload x86_64 APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: antigravity-x86_64-apk
+          path: |
+            dist/antigravity-v*.apk
+            dist/SHA256SUMS-x86_64.txt
+
+      - name: Publish x86_64 GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: ${{ format('Antigravity for Android {0} (Intel x86_64)', github.ref_name) }}
+          make_latest: false
+          files: |
+            dist/antigravity-v*.apk
+            dist/SHA256SUMS-x86_64.txt
+          body: |
+            ### Native Intel `x86_64` Release (`com.agy`, Googlebook Core Ultra 5)
+
+            * **Fixed Upgrade Crash (`CoreInstaller.wipe()`):** Uses `Os.lstat()` + `Os.chmod(0700)` + `Os.remove()` so dangling symlinks and read-only `0555` `termux-glibc` directories clean up safely during in-place upgrades without touching `~/.gemini`.
+            * **Full Embedded VS Code (`code-server` 4.149.1 / Code 1.149.1) + Offline Monaco Dual-Mode IDE:** Docked resizable split-pane (`Ctrl+Shift+E` / `Alt+I` / right-edge `IDE` tab / Settings → Android Tools) with 1-tap native `x86_64` `agy-code-server` install, workspace picker, live RAM/Stop control, fullscreen pop-out, and `LoopbackSidecarProxy` `Content-Length`/`X-Frame-Options` fixes.
+            * **Intel `x86_64` Runtime (`core v2.36.0`):** Native `x86_64` `language_server`, `termux-glibc`, `libseccomp_compat.so`, `bootstrap-x86_64.zip`, `desktop_clipboard.js`, and `BRIDGE_FORMAT=10` OpenJDK/RAM fixes — verified by live `ubuntu-latest` pinned-TLS smoke test and zero-ARM64 ELF scan.

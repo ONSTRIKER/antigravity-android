@@ -8,6 +8,7 @@ import android.os.Looper;
 import android.webkit.JavascriptInterface;
 
 import com.agy.core.VoiceForegroundService;
+import com.agy.gateway.handlers.IdeWorkspaceHandler;
 import com.agy.runtime.RuntimeManager;
 import com.agy.shell.ShizukuBridge;
 import com.agy.theme.ThemeManager;
@@ -16,10 +17,14 @@ import com.agy.ui.extra.ClipboardImageReader;
 import com.agy.ui.extra.ExtraKeysBarView;
 import com.agy.ui.extra.LocalPreviewDialog;
 
+import org.json.JSONObject;
+
 import java.lang.ref.WeakReference;
 import java.nio.charset.Charset;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Minimal, low-privilege JavaScript bridge for the app UI. It is visible to
@@ -35,6 +40,8 @@ public final class AndroidBridge {
     private final ThemeBridge themeBridge;
     private final EngineBridge engine;
     private final EngineConfigJson config;
+    private final IdeWorkspaceHandler ideHandler;
+    private final ExecutorService ideExecutor = Executors.newFixedThreadPool(4);
     private final String blobBridgeToken = createBlobBridgeToken();
     private volatile WeakReference<MainActivity> activityRef;
 
@@ -44,6 +51,7 @@ public final class AndroidBridge {
         this.themeBridge = new ThemeBridge(theme);
         this.engine = new EngineBridge(runtime);
         this.config = new EngineConfigJson(this.appContext, runtime, engine, shizuku, themeBridge);
+        this.ideHandler = new IdeWorkspaceHandler(this.appContext);
     }
 
     /** Host activity, used to dismiss the native splash once the UI has painted. */
@@ -361,6 +369,45 @@ public final class AndroidBridge {
         return true;
     }
 
+    /**
+     * Async, token-authenticated bridge for the embedded Antigravity Monaco IDE panel.
+     * Runs filesystem/Git workspace operations on a background pool and posts the
+     * JSON result back via {@code window.__agIdeResolve(reqId, resultJson)}.
+     */
+    @JavascriptInterface
+    public boolean ideInvoke(String token, final String reqId, final String action, final String payloadJson) {
+        if (!matchesNativeBridgeToken(token) || reqId == null || reqId.isEmpty()) {
+            return false;
+        }
+        ideExecutor.execute(new Runnable() {
+            @Override
+            public void run() {
+                String responseStr;
+                try {
+                    JSONObject payload = (payloadJson != null && !payloadJson.trim().isEmpty())
+                            ? new JSONObject(payloadJson)
+                            : new JSONObject();
+                    if (action != null && !action.isEmpty()) {
+                        payload.put("action", action);
+                    }
+                    responseStr = ideHandler.handle(payload).toString();
+                } catch (Throwable t) {
+                    JSONObject err = new JSONObject();
+                    try {
+                        err.put("ok", false);
+                        err.put("error", t.getMessage() != null ? t.getMessage() : "ide invoke error");
+                    } catch (Exception ignored) {
+                    }
+                    responseStr = err.toString();
+                }
+                final MainActivity act = activityRef != null ? activityRef.get() : MainActivity.activeActivity;
+                if (act != null) {
+                    act.deliverIdeResponseToJs(reqId, responseStr);
+                }
+            }
+        });
+        return true;
+    }
     // Native-only helpers used while preparing the trusted app document.
     public boolean isEngineReady() {
         return engine.isReady();

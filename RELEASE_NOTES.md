@@ -1,12 +1,31 @@
-# Antigravity for Android v2.8.2 / v2.8.2-x86_64
+# Antigravity for Android v2.10.2-x86_64
 
 ## Спецификация пакетов релиза
 
 | Файл пакета | Идентификатор приложения | Порт рантайма | Описание |
 | :--- | :--- | :--- | :--- |
-| **`antigravity.apk`** | `com.agy` | 45157 | Стандартная редакция с оригинальными проверками Google (чистая версия без модификаций кода аутентификации). |
-| **`antigravity-region-bypass.apk`** | `com.agy` | 45157 | Редакция с обходом проверки учетных записей (позволяет авторизоваться под аккаунтами, блокируемыми со стороны Google; требует наличия сетевого туннеля/VPN). |
-| **`SHA256SUMS.txt`** | — | — | Криптографические контрольные суммы бинарных файлов. |
+| **`antigravity-v2.10.2-x86_64.apk`** | `com.agy` | 45157 | Нативная сборка Intel `x86_64` (Googlebook Core Ultra 5, `core v2.36.0`, `termux-glibc` + `libseccomp_compat.so`, Full VS Code IDE + Offline Monaco). |
+| **`antigravity.apk`** | `com.agy` | 45157 | Стандартная ARM64 редакция (`aarch64`, Fold / Android phones). |
+| **`SHA256SUMS-x86_64.txt`** | — | — | Криптографические контрольные суммы бинарных файлов. |
+
+---
+
+## Изменения и исправления (v2.10.2-x86_64)
+
+* **Исправление ошибки обновления `cannot delete .../runtime/termux-data/com.termux/files/usr/glibc` (`CoreInstaller.java`):**
+  * `CoreInstaller.wipe()` переведена на `Os.lstat()` + `Os.chmod(0700)` + `Os.remove()` — безопасно удаляет битые (dangling) симлинки и read-only `0555` каталоги `termux-glibc` на `x86_64` без потери данных в `~/.gemini`.
+* **Полноценная встроенная VS Code IDE (`code-server` 4.149.1 / Code 1.149.1) + Dual-Mode переключатель с офлайн Monaco (`agy-code-server`, `IdeWorkspaceHandler.java`, `LoopbackSidecarProxy.java`, `ide_panel.js`):**
+  * Встроенная панель `IDE` (`Ctrl+Shift+E` / `Alt+I` / вкладка `IDE` / Settings → Android Tools) теперь по умолчанию запускает **Full VS Code (`code-server`)** на нативном Android Bionic loopback (`127.0.0.1:18080`, `x86_64` и `aarch64`) с OpenVSX-расширениями, полными LSP, встроенным bash-терминалом (`node-pty`), ripgrep и Git — и позволяет в 1 клик переключаться на офлайн **Monaco**.
+  * **Исправление `LoopbackSidecarProxy`:** снятие `Content-Length` и `X-Frame-Options` для корректной потоковой выдачи gzip-бандлов `code-server`.
+* **Десктопный буфер обмена, OpenJDK/Gradle пути (`BRIDGE_FORMAT = 10`) и системная RAM (`DeviceHandler`):**
+  * Правый клик / буфер обмена `desktop_clipboard.js`, системная память в `DeviceHandler` и `GRADLE_OPTS` / `ANDROID_PREFS_ROOT` для OpenJDK.
+
+---
+
+## Изменения и исправления (v2.9.0)
+
+* **Встроенная Antigravity IDE на базе офлайн Monaco Editor 0.52.2 (`web/ide/`, `IdeWorkspaceHandler.java`, `ide_panel.js`):**
+  * Офлайн редактор Monaco 0.52.2 с File Explorer, Quick Open (`Ctrl+P`), Command Palette (`Ctrl+Shift+P`), Search (`Ctrl+Shift+F`), Git Diff/Stage/Commit/Log, Problems и **Ask Agent (`Ctrl+L`)**.
 
 ---
 
@@ -17,9 +36,9 @@
 * **Исправление гонки cron и дублирования логов в `agy-daemon` (`env/overlay/lib/daemon/{scheduler,executor}.py`):**
   * Добавлена блокировка `TASKS_LOCK` и сохранение `last_cron_min` в `tasks.json` **до** запуска потоков-воркеров (исключен повторный запуск быстрых cron-задач в ту же минуту).
   * Устранено дублирование каждой строки в `daemon.log` при перенаправлении `stdout` в файл лога.
-* **Надежная работа Go-утилит (`gh`), OCR (`tesseract`), Gradle (`ANDROID_USER_HOME`) и Multi-User (`User 10`) (`ShellBridgeInstaller` `BRIDGE_FORMAT = 9`, `agy-mcp-{room,github}`):**
-  * Обновлен `BRIDGE_FORMAT = 9`: в Bionic/MCP/Python мосты добавлены `GODEBUG="netdns=cgo"`, `TESSDATA_PREFIX="$PREFIX/share/tessdata"` и `ANDROID_USER_HOME="$HOME_DIR/.android"` (устраняет `Permission denied` на `/data/data/com.termux/files/home/.android` в Gradle/Android CLI).
-  * В `agy-mcp-room` и `agy-mcp-github` добавлено динамическое определение профиля пользователя Android (`/data/user/<uid // 100000>/com.agy/files` вместо жесткого `/data/user/0`), автоопределение `googlebook-ultra5` (`x86_64`) vs `android-fold8` (`arm64`), поддержка `~/.local/bin/gh` на macOS и принудительные `GODEBUG=netdns=cgo` + `SSL_CERT_FILE`.
+* **Надежная работа Go-утилит (`gh`), OCR (`tesseract`), Gradle (`ANDROID_USER_HOME`) и Multi-User (`User 10`) (`ShellBridgeInstaller` `BRIDGE_FORMAT = 10`, `agy-mcp-{room,github}`):**
+  * В Bionic/MCP/Python мосты добавлены `GODEBUG="netdns=cgo"`, `TESSDATA_PREFIX="$PREFIX/share/tessdata"` и `ANDROID_USER_HOME="$HOME_DIR/.android"`.
+  * В `agy-mcp-room` и `agy-mcp-github` добавлено динамическое определение профиля пользователя Android (`/data/user/<uid // 100000>/com.agy/files`), автоопределение `googlebook-ultra5` (`x86_64`) vs `android-fold8` (`arm64`) и принудительные `GODEBUG=netdns=cgo` + `SSL_CERT_FILE`.
 * **Фильтрация ложно-фатальных баннеров `liblse_compat` и `libseccomp_compat` (`CoreEventWatcher.java`):**
   * Штатные строки инициализации `[lse_compat]` (`SIGILL` на ARM64) и `[seccomp_compat]` (`SIGSYS` на Intel `x86_64`) больше не записываются в `events.jsonl` как `system.error` (`severity=fatal`).
 
@@ -28,7 +47,7 @@
 ## Изменения и исправления (v2.8.1)
 
 * **Медиатека, OCR/Shizuku-фоллбэк, дополнительные MCP и порт Intel `x86_64` (`versionCode=23` -> `24`):**
-  * Добавлен инструмент `android_media`, OCR/Shizuku-фоллбэк для защищенных диалогов Android 17, MCP-серверы `agy-mcp-github`, `agy-mcp-room`, `agy-mcp-galaxy`, `WifiLock` с авто-переподключением в `VoiceForegroundService`, поддержка `ACTION_ASSIST` и полная поддержка Intel `x86_64` (`termux-glibc 2.44` + `libseccomp_compat.so`).
+  * Добавлен инструмент `android_media`, OCR/Shizuku-фоллбэк для защищенных диалогов Android 17, MCP-серверы `agy-mcp-github`, `agy-mcp-room`, `agy-mcp-galaxy`, `WifiLock` с авто-переподключением в `VoiceForegroundService`, поддержка `ACTION_ASSIST` и полная поддержка Intel `x86_64` (`termux-glibc` + `libseccomp_compat.so`).
 
 ---
 

@@ -26,6 +26,12 @@ aapt package -f \
     -F "$UNALIGNED_APK"
 
 echo "[*] [06_package] Injecting classes.dex and assets into APK..."
+for req_sub in runtime web env; do
+    if [ ! -d "$STAGE_ASSETS/$req_sub" ]; then
+        echo "[ERROR] [06_package] Missing required staged assets directory: $STAGE_ASSETS/$req_sub" >&2
+        exit 1
+    fi
+done
 python3 - "$UNALIGNED_APK" "$DEX_FILE" "$STAGE_ASSETS" <<'PY'
 import sys, zipfile, os
 

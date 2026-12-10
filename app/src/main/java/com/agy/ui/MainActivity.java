@@ -476,6 +476,25 @@ public class MainActivity extends Activity
         });
     }
 
+    /** Delivers an async embedded IDE response back to the WebView main frame. */
+    public void deliverIdeResponseToJs(final String reqId, final String responseJson) {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                WebView wv = webViewHost != null ? webViewHost.getWebView() : null;
+                if (wv == null || reqId == null) {
+                    return;
+                }
+                String safeJson = (responseJson != null ? responseJson : "{\"ok\":false,\"error\":\"empty\"}")
+                        .replace("\u2028", "\\u2028")
+                        .replace("\u2029", "\\u2029");
+                String js = "window.__agIdeResolve && window.__agIdeResolve("
+                        + JSONObject.quote(reqId) + ", " + JSONObject.quote(safeJson) + ");";
+                wv.evaluateJavascript(js, null);
+            }
+        });
+    }
+
     @Override
     public void requestRecordAudioPermission() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {

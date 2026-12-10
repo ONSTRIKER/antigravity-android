@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Antigravity IDE</title>
+  <link rel="stylesheet" href="./ide.css" />
+</head>
+<body>
+  <div id="ide-app" class="ide-app">
+    <!-- Top Header / Toolbar -->
+    <header class="ide-topbar">
+      <div class="ide-topbar-left">
+        <button id="btn-toggle-sidebar" class="ide-icon-btn" title="Toggle Sidebar (Ctrl+B)" aria-label="Toggle Sidebar">
+          <svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor"><path d="M2 2h12a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zm0 1v10h3V3H2zm4 0v10h8V3H6z"/></svg>
+        </button>
+        <span class="ide-brand" title="Antigravity Embedded IDE">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor"><path d="M5.85 3.65a.5.5 0 0 1 0 .7L2.21 8l3.64 3.65a.5.5 0 0 1-.7.7l-4-4a.5.5 0 0 1 0-.7l4-4a.5.5 0 0 1 .7 0zm4.3 0a.5.5 0 0 1 .7 0l4 4a.5.5 0 0 1 0 .7l-4 4a.5.5 0 1 1-.7-.7L13.79 8l-3.64-3.65a.5.5 0 0 1 0-.7z"/></svg>
+          <span>IDE</span>
+        </span>
+        <select id="workspace-select" class="ide-workspace-select" aria-label="Select Workspace"></select>
+      </div>
+      <div class="ide-topbar-right">
+        <button id="btn-quick-open" class="ide-tool-btn" title="Quick Open File (Ctrl+P)">
+          <svg viewBox="0 0 16 16" width="13" height="13" fill="currentColor"><path d="M11.74 10.34a6 6 0 1 0-1.4 1.4l3.46 3.46a1 1 0 0 0 1.4-1.4l-3.46-3.46zM6.5 11a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z"/></svg>
+          <span class="ide-btn-label">Quick Open</span>
+        </button>
+        <button id="btn-toggle-diff" class="ide-tool-btn" title="Toggle Git Diff View">
+          <svg viewBox="0 0 16 16" width="13" height="13" fill="currentColor"><path d="M2 2h5v12H2V2zm1 1v10h3V3H3zm6-1h5v12H9V2zm1 1v10h3V3h-3z"/></svg>
+          <span class="ide-btn-label">Diff</span>
+        </button>
+        <button id="btn-save" class="ide-tool-btn" title="Save File (Ctrl+S)">
+          <svg viewBox="0 0 16 16" width="13" height="13" fill="currentColor"><path d="M13.35 2.35L11.65.65A1 1 0 0 0 10.94.35H2.5A1.5 1.5 0 0 0 1 1.85v12.3a1.5 1.5 0 0 0 1.5 1.5h11a1.5 1.5 0 0 0 1.5-1.5V3.06a1 1 0 0 0-.65-.71zM4 2h6v3H4V2zm8 12H4V9h8v5z"/></svg>
+          <span class="ide-btn-label">Save</span>
+        </button>
+        <button id="btn-ask-agent" class="ide-tool-btn ide-tool-accent" title="Send File / Selection to Antigravity Chat (Ctrl+L)">
+          <svg viewBox="0 0 16 16" width="13" height="13" fill="currentColor"><path d="M8 1a7 7 0 0 0-6.06 10.5L1 15l3.5-.94A7 7 0 1 0 8 1zm0 1.5a5.5 5.5 0 1 1-2.85 10.2l-.33-.2-2 .54.54-2-.2-.33A5.5 5.5 0 0 1 8 2.5z"/></svg>
+          <span class="ide-btn-label">Ask Agent</span>
+        </button>
+        <button id="btn-cmd-palette" class="ide-icon-btn" title="Command Palette (Ctrl+Shift+P)" aria-label="Command Palette">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor"><path d="M3 4.5a.5.5 0 0 1 .78-.41l4.5 3a.5.5 0 0 1 0 .82l-4.5 3A.5.5 0 0 1 3 10.5v-6zm5.5 6a.5.5 0 0 1 .5-.5h4a.5.5 0 0 1 0 1H9a.5.5 0 0 1-.5-.5z"/></svg>
+        </button>
+        <button id="btn-close-ide" class="ide-icon-btn" title="Close IDE Panel" aria-label="Close IDE">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor"><path d="M4.64 4.64a.5.5 0 0 1 .71 0L8 7.29l2.65-2.65a.5.5 0 1 1 .71.71L8.71 8l2.65 2.65a.5.5 0 0 1-.71.71L8 8.71l-2.65 2.65a.5.5 0 0 1-.71-.71L7.29 8 4.64 5.35a.5.5 0 0 1 0-.71z"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Workbench -->
+    <div class="ide-body">
+      <!-- Activity Bar -->
+      <nav class="ide-activitybar" aria-label="IDE Views">
+        <button class="ide-act-btn active" data-view="explorer" title="Explorer">
+          <svg viewBox="0 0 16 16" width="18" height="18" fill="currentColor"><path d="M1.5 2A1.5 1.5 0 0 0 0 3.5v9A1.5 1.5 0 0 0 1.5 14h13a1.5 1.5 0 0 0 1.5-1.5V5.5A1.5 1.5 0 0 0 14.5 4H7.71l-1.5-1.5A1.5 1.5 0 0 0 5.15 2H1.5zm0 1.5h3.65l1.5 1.5H14.5a.5.5 0 0 1 .5.5v7a.5.5 0 0 1-.5.5h-13a.5.5 0 0 1-.5-.5v-9a.5.5 0 0 1 .5-.5z"/></svg>
+        </button>
+        <button class="ide-act-btn" data-view="search" title="Search Workspace (Ctrl+Shift+F)">
+          <svg viewBox="0 0 16 16" width="18" height="18" fill="currentColor"><path d="M11.74 10.34a6 6 0 1 0-1.4 1.4l3.46 3.46a1 1 0 0 0 1.4-1.4l-3.46-3.46zM6.5 11a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z"/></svg>
+        </button>
+        <button class="ide-act-btn" data-view="git" title="Source Control (Git)">
+          <svg viewBox="0 0 16 16" width="18" height="18" fill="currentColor"><path d="M5 3.25a1.25 1.25 0 1 1-2.5 0 1.25 1.25 0 0 1 2.5 0zm7.5 1.5a1.25 1.25 0 1 0 0-2.5 1.25 1.25 0 0 0 0 2.5zM5 12.75a1.25 1.25 0 1 1-2.5 0 1.25 1.25 0 0 1 2.5 0zM4.25 5.4v5.2a2.25 2.25 0 0 0 0 4.4V15h-1v-.05a2.25 2.25 0 0 1 0-4.35V5.4a2.25 2.25 0 1 1 1 0zm7.75.55V6.5a2 2 0 0 1-2 2H5.5v1H10a3 3 0 0 0 3-3v-.55a2.25 2.25 0 1 0-1 0z"/></svg>
+          <span id="git-badge" class="ide-badge" style="display:none">0</span>
+        </button>
+        <button class="ide-act-btn" data-view="problems" title="Problems & Diagnostics">
+          <svg viewBox="0 0 16 16" width="18" height="18" fill="currentColor"><path d="M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8zm7.25-3.5a.75.75 0 0 1 1.5 0v4a.75.75 0 0 1-1.5 0v-4zM8 10.5a1 1 0 1 1 0 2 1 1 0 0 1 0-2z"/></svg>
+          <span id="problems-badge" class="ide-badge ide-badge-err" style="display:none">0</span>
+        </button>
+      </nav>
+
+      <!-- Sidebar Panel -->
+      <aside id="ide-sidebar" class="ide-sidebar">
+        <!-- Explorer View -->
+        <section id="view-explorer" class="ide-view active">
+          <div class="ide-view-hdr">
+            <span>EXPLORER</span>
+            <div class="ide-view-actions">
+              <button id="btn-new-file" class="ide-mini-btn" title="New File">+File</button>
+              <button id="btn-new-folder" class="ide-mini-btn" title="New Folder">+Dir</button>
+              <button id="btn-refresh-tree" class="ide-mini-btn" title="Refresh">&#x21bb;</button>
+            </div>
+          </div>
+          <div id="file-tree" class="ide-tree" role="tree"></div>
+        </section>
+
+        <!-- Search View -->
+        <section id="view-search" class="ide-view">
+          <div class="ide-view-hdr"><span>SEARCH</span></div>
+          <div class="ide-search-box">
+            <input id="search-input" type="text" class="ide-input" placeholder="Search in workspace..." autocomplete="off" />
+            <div class="ide-search-opts">
+              <label><input id="search-case" type="checkbox" /> Aa</label>
+              <label><input id="search-regex" type="checkbox" /> .*</label>
+              <button id="btn-run-search" class="ide-mini-btn ide-mini-accent">Find</button>
+            </div>
+          </div>
+          <div id="search-meta" class="ide-muted-meta"></div>
+          <div id="search-results" class="ide-list"></div>
+        </section>
+
+        <!-- Git Source Control View -->
+        <section id="view-git" class="ide-view">
+          <div class="ide-view-hdr">
+            <span>SOURCE CONTROL</span>
+            <div class="ide-view-actions">
+              <button id="btn-git-refresh" class="ide-mini-btn" title="Refresh Git">&#x21bb;</button>
+            </div>
+          </div>
+          <div id="git-branch-bar" class="ide-git-branch"></div>
+          <div class="ide-git-commit-box">
+            <textarea id="git-commit-msg" class="ide-textarea" rows="2" placeholder="Commit message..."></textarea>
+            <div class="ide-git-commit-actions">
+              <button id="btn-git-stage-all" class="ide-mini-btn">Stage All</button>
+              <button id="btn-git-commit" class="ide-mini-btn ide-mini-accent">Commit</button>
+            </div>
+          </div>
+          <div id="git-changes" class="ide-list"></div>
+          <div class="ide-sub-hdr">RECENT COMMITS</div>
+          <div id="git-log-list" class="ide-list ide-git-log"></div>
+        </section>
+
+        <!-- Problems View -->
+        <section id="view-problems" class="ide-view">
+          <div class="ide-view-hdr"><span>PROBLEMS</span></div>
+          <div id="problems-list" class="ide-list"></div>
+        </section>
+      </aside>
+
+      <!-- Sidebar Resize Handle -->
+      <div id="sidebar-splitter" class="ide-splitter" aria-hidden="true"></div>
+
+      <!-- Main Editor Column -->
+      <main class="ide-editor-col">
+        <div id="tabs-bar" class="ide-tabs" role="tablist"></div>
+        <div id="breadcrumbs" class="ide-breadcrumbs">
+          <span id="breadcrumb-path">Select a file from Explorer or press Ctrl+P</span>
+          <div class="ide-breadcrumb-actions">
+            <button id="btn-diff-inline" class="ide-mini-btn" style="display:none" title="Toggle Side-by-Side / Inline Diff">Side-by-Side</button>
+            <button id="btn-word-wrap" class="ide-mini-btn" title="Toggle Word Wrap">Wrap</button>
+            <button id="btn-minimap" class="ide-mini-btn" title="Toggle Minimap">Map</button>
+          </div>
+        </div>
+        <div class="ide-monaco-wrap">
+          <div id="ide-welcome" class="ide-welcome">
+            <div class="ide-welcome-card">
+              <h2>Antigravity Embedded IDE</h2>
+              <p>Monaco Editor &bull; File Explorer &bull; Workspace Search &bull; Git Side-by-Side Diff</p>
+              <div class="ide-welcome-shortcuts">
+                <div><kbd>Ctrl+P</kbd> Quick Open File</div>
+                <div><kbd>Ctrl+Shift+F</kbd> Workspace Search</div>
+                <div><kbd>Ctrl+Shift+P</kbd> Command Palette</div>
+                <div><kbd>Ctrl+S</kbd> Save Active File</div>
+                <div><kbd>Ctrl+L</kbd> Send Selection to Antigravity Chat</div>
+              </div>
+              <div class="ide-welcome-btns">
+                <button id="welcome-quick-open" class="ide-tool-btn ide-tool-accent">Open File (Ctrl+P)</button>
+                <button id="welcome-git-btn" class="ide-tool-btn">View Git Changes</button>
+              </div>
+            </div>
+          </div>
+          <div id="monaco-editor-host" class="ide-monaco-host" style="display:none"></div>
+          <div id="monaco-diff-host" class="ide-monaco-host" style="display:none"></div>
+        </div>
+      </main>
+    </div>
+
+    <!-- Status Bar -->
+    <footer class="ide-statusbar">
+      <div class="ide-status-left">
+        <span id="status-branch" class="ide-status-item" title="Git Branch">&#x2387; —</span>
+        <span id="status-problems" class="ide-status-item ide-clickable" title="View Problems">&#x2715; 0 &nbsp;&#x26A0; 0</span>
+        <span id="status-message" class="ide-status-item ide-status-msg"></span>
+      </div>
+      <div class="ide-status-right">
+        <span id="status-cursor" class="ide-status-item">Ln 1, Col 1</span>
+        <span id="status-lang" class="ide-status-item">plaintext</span>
+        <span class="ide-status-item">UTF-8</span>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Quick Open / Command Palette Modal -->
+  <div id="palette-backdrop" class="ide-modal-backdrop" style="display:none">
+    <div class="ide-modal" role="dialog" aria-label="Quick Open">
+      <input id="palette-input" type="text" class="ide-palette-input" placeholder="Type filename or > command..." autocomplete="off" />
+      <div id="palette-list" class="ide-palette-list"></div>
+    </div>
+  </div>
+
+  <!-- File Action Modal (New File / New Folder / Rename) -->
+  <div id="prompt-backdrop" class="ide-modal-backdrop" style="display:none">
+    <div class="ide-modal ide-modal-sm" role="dialog" aria-label="Workspace Action">
+      <div id="prompt-title" class="ide-prompt-title">New File</div>
+      <input id="prompt-input" type="text" class="ide-input" autocomplete="off" />
+      <div class="ide-prompt-actions">
+        <button id="prompt-cancel" class="ide-tool-btn">Cancel</button>
+        <button id="prompt-ok" class="ide-tool-btn ide-tool-accent">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Load offline Monaco AMD loader -->
+  <script src="./monaco/vs/loader.js"></script>
+  <script src="./ide.js"></script>
+</body>
+</html>

@@ -247,6 +247,34 @@ function buildAndroidToolsCard(onActionDone) {
   var card = doc.createElement('div');
   card.className = 'agy-card bg-transparent rounded-xl border border-border overflow-hidden divide-y divide-border ag-mb-card';
 
+  // Embedded Antigravity IDE (Monaco Editor + File Tree + Git Diff)
+  var ideRow = doc.createElement('div');
+  ideRow.className = 'ag-mb-row';
+  var ideText = doc.createElement('div');
+  ideText.className = 'ag-mb-row-label';
+  var ideTitle = doc.createElement('span');
+  ideTitle.className = 'ag-mb-row-title';
+  ideTitle.textContent = 'Antigravity IDE (VS Code / Monaco)';
+  var ideSub = doc.createElement('span');
+  ideSub.className = 'ag-mb-row-sub';
+  ideSub.textContent = 'Full VS Code (code-server) + offline Monaco split-pane (Ctrl+Shift+E)';
+  ideText.appendChild(ideTitle);
+  ideText.appendChild(ideSub);
+
+  var ideBtn = doc.createElement('button');
+  ideBtn.id = 'ag-mb-open-ide';
+  ideBtn.type = 'button';
+  ideBtn.className = 'ag-mb-btn';
+  ideBtn.textContent = state.ideOpen ? 'Close IDE' : 'Open IDE';
+  ideBtn.addEventListener('click', function () {
+    setIdeOpen(!state.ideOpen);
+    ideBtn.textContent = state.ideOpen ? 'Close IDE' : 'Open IDE';
+    if (onActionDone) onActionDone();
+  });
+  ideRow.appendChild(ideText);
+  ideRow.appendChild(ideBtn);
+  card.appendChild(ideRow);
+
   card.appendChild(createToggleRow(
     'ag-mb-toggle-desktop',
     'Desktop Mode',
