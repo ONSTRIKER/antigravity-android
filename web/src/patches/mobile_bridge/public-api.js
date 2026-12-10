@@ -36,6 +36,7 @@ function installMobileBridge() {
   installMicTrackObserver();
   installVoiceAutoReconnectObserver();
   installClipboardImageInterceptor();
+  installDesktopClipboardAndContextMenu();
   installFocusTracking();
   mountQuickControls();
   // Drain any payload stashed by native before mobile_bridge.js executed.
@@ -66,6 +67,8 @@ global.__agMobileBridge = {
   deliverVoiceText: deliverVoiceText,
   deliverPastedImage: deliverPastedImage,
   pasteImageFromClipboard: pasteImageFromNativeClipboard,
+  readClipboardText: readDesktopClipboardText,
+  writeClipboardText: writeDesktopClipboardText,
   onVoiceDictationStateChanged: onVoiceDictationStateChanged,
   onVoiceServiceStateChanged: onVoiceServiceStateChanged,
   applyBufferedShare: applyBufferedShare,
@@ -95,6 +98,10 @@ global.__agMobileBridge = {
       extraKeyDispatches: state.extraKeyDispatches,
       voiceDeliveries: state.voiceDeliveries,
       imagePastes: state.imagePastes,
+      desktopClipboardInstalled: !!state.desktopClipboardInstalled,
+      contextMenuOpens: state.contextMenuOpens || 0,
+      clipboardReads: state.clipboardReads || 0,
+      clipboardWrites: state.clipboardWrites || 0,
       dictating: state.dictating,
       voiceServiceActive: state.voiceServiceActive || isVoiceServiceActiveNative(),
       voiceServiceMuted: state.voiceServiceMuted,

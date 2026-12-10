@@ -706,3 +706,55 @@ function createMockDom() {
   }
   console.log('test patch_main.py graceful fallback: OK');
 }
+
+// ---------------------------------------------------------------------------
+// 5. Test desktop right-click context menu & native clipboard copy/paste
+// ---------------------------------------------------------------------------
+{
+  const { windowObj, document, body } = createMockDom();
+  let nativeClip = 'Pasted from Android Clipboard';
+  windowObj.__AG_NATIVE_BRIDGE_TOKEN__ = 'tok-123';
+  windowObj.Android = {
+    isDesktopMode: () => true,
+    isExtraKeysVisible: () => false,
+    isVoiceServiceActive: () => false,
+    isVoiceMuted: () => false,
+    isVoiceDictating: () => false,
+    hasClipboardImage: () => false,
+    readClipboardText: (tok) => (tok === 'tok-123' ? nativeClip : ''),
+    writeClipboardText: (tok, txt) => {
+      if (tok !== 'tok-123') return false;
+      nativeClip = txt;
+      return true;
+    }
+  };
+
+  const ta = document.createElement('textarea');
+  ta.setAttribute('placeholder', 'Ask Antigravity...');
+  ta.value = 'Hello world';
+  ta.selectionStart = 0;
+  ta.selectionEnd = 5;
+  ta.setSelectionRange = (s, e) => { ta.selectionStart = s; ta.selectionEnd = e; };
+  body.appendChild(ta);
+  ta.focus();
+
+  const mbCode = fs.readFileSync(path.join(GEN_DIR, 'patches', 'mobile_bridge.js'), 'utf8');
+  vm.runInNewContext(mbCode, windowObj);
+
+  assert.equal(windowObj.__agMobileBridge.probe().desktopClipboardInstalled, true);
+
+  // Trigger right-click contextmenu on textarea
+  const ctxEv = new windowObj.Event('contextmenu', { bubbles: true, cancelable: true, clientX: 120, clientY: 140 });
+  ctxEv.target = ta;
+  document.dispatchEvent(ctxEv);
+  assert.equal(ctxEv.defaultPrevented, true, 'Right-click contextmenu should open custom desktop menu');
+  assert.equal(windowObj.__agMobileBridge.probe().contextMenuOpens, 1);
+
+  // Test writeClipboardText + readClipboardText native round-trip
+  await windowObj.__agMobileBridge.writeClipboardText('Copied via Right-Click');
+  assert.equal(nativeClip, 'Copied via Right-Click');
+  const readBack = await windowObj.__agMobileBridge.readClipboardText();
+  assert.equal(readBack, 'Copied via Right-Click');
+
+  console.log('test desktop_clipboard.js right-click & clipboard bridge: OK');
+}

@@ -1,6 +1,10 @@
 package com.agy.bridge;
 
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
+import android.os.Handler;
+import android.os.Looper;
 import android.webkit.JavascriptInterface;
 
 import com.agy.core.VoiceForegroundService;
@@ -273,6 +277,88 @@ public final class AndroidBridge {
             return "{\"ok\":false,\"error\":\"unauthorized\"}";
         }
         return ClipboardImageReader.readClipboardImageJson(appContext);
+    }
+
+    /**
+     * Reads plain text from the Android system clipboard for desktop right-click Paste
+     * and keyboard shortcuts when WebView navigator.clipboard.readText() is restricted.
+     */
+    @JavascriptInterface
+    public String readClipboardText(String token) {
+        if (!matchesNativeBridgeToken(token)) {
+            return "";
+        }
+        final String[] holder = new String[]{""};
+        Runnable readTask = new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    ClipboardManager cm = (ClipboardManager) appContext.getSystemService(Context.CLIPBOARD_SERVICE);
+                    if (cm != null && cm.hasPrimaryClip()) {
+                        ClipData clip = cm.getPrimaryClip();
+                        if (clip != null && clip.getItemCount() > 0) {
+                            ClipData.Item item = clip.getItemAt(0);
+                            CharSequence text = item != null ? item.getText() : null;
+                            if (text == null && item != null) {
+                                text = item.coerceToText(appContext);
+                            }
+                            if (text != null) {
+                                holder[0] = text.toString();
+                            }
+                        }
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+        };
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            readTask.run();
+        } else {
+            final java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
+            new Handler(Looper.getMainLooper()).post(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        readTask.run();
+                    } finally {
+                        latch.countDown();
+                    }
+                }
+            });
+            try {
+                latch.await(1500, java.util.concurrent.TimeUnit.MILLISECONDS);
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+            }
+        }
+        return holder[0] != null ? holder[0] : "";
+    }
+
+    /** Writes plain text directly to the Android system clipboard. */
+    @JavascriptInterface
+    public boolean writeClipboardText(String token, final String text) {
+        if (!matchesNativeBridgeToken(token)) {
+            return false;
+        }
+        final String safe = text != null ? text : "";
+        Runnable writeTask = new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    ClipboardManager cm = (ClipboardManager) appContext.getSystemService(Context.CLIPBOARD_SERVICE);
+                    if (cm != null) {
+                        cm.setPrimaryClip(ClipData.newPlainText("antigravity", safe));
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+        };
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            writeTask.run();
+        } else {
+            new Handler(Looper.getMainLooper()).post(writeTask);
+        }
+        return true;
     }
 
     // Native-only helpers used while preparing the trusted app document.

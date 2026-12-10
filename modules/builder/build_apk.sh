@@ -9,12 +9,13 @@ export DIST_DIR="$PROJECT_ROOT/dist"
 export APP_DIR="$PROJECT_ROOT/app"
 export TOOLS_DIR="$PROJECT_ROOT/tools"
 
-if [ -d "/data/user/0/com.agy.dev/files" ] && [ -w "/data/user/0/com.agy.dev/files" ]; then
-    export HOME="/data/user/0/com.agy.dev/files"
-    export PATH="/data/user/0/com.agy.dev/files/usr/bin:$PATH"
-elif [ -d "/data/user/0/com.agy/files" ] && [ -w "/data/user/0/com.agy/files" ]; then
-    export HOME="/data/user/0/com.agy/files"
-    export PATH="/data/user/0/com.agy/files/usr/bin:$PATH"
+_AGY_UID_USER=$(( $(id -u 2>/dev/null || echo 0) / 100000 ))
+if [ -d "/data/user/${_AGY_UID_USER}/com.agy.dev/files" ] && [ -w "/data/user/${_AGY_UID_USER}/com.agy.dev/files" ]; then
+    export HOME="/data/user/${_AGY_UID_USER}/com.agy.dev/files"
+    export PATH="/data/user/${_AGY_UID_USER}/com.agy.dev/files/usr/bin:$PATH"
+elif [ -d "/data/user/${_AGY_UID_USER}/com.agy/files" ] && [ -w "/data/user/${_AGY_UID_USER}/com.agy/files" ]; then
+    export HOME="/data/user/${_AGY_UID_USER}/com.agy/files"
+    export PATH="/data/user/${_AGY_UID_USER}/com.agy/files/usr/bin:$PATH"
 fi
 export LANG=C.UTF-8
 export LC_ALL=C.UTF-8

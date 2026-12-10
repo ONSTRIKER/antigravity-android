@@ -288,13 +288,13 @@ jobs:
           AGY_GLIBC_DIR: ${{ github.workspace }}/tmp_x86_64/glibc
           AGY_BOOTSTRAP_ZIP: ${{ github.workspace }}/tmp_x86_64/bootstrap-x86_64.zip
         run: |
-          bash build.sh --arch x86_64 --out dist/antigravity-v2.8.1-x86_64.apk
+          bash build.sh --arch x86_64 --out dist/antigravity-v2.8.2-x86_64.apk
 
       - name: Live x86_64 APK & Runtime Smoke Test
         run: |
           rm -rf tmp_x86_64/apk_check tmp_x86_64/boot_check
           mkdir -p tmp_x86_64/apk_check tmp_x86_64/boot_check
-          unzip -q dist/antigravity-v2.8.1-x86_64.apk -d tmp_x86_64/apk_check
+          unzip -q dist/antigravity-v2.8.2-x86_64.apk -d tmp_x86_64/apk_check
 
           echo "[SMOKE] Scanning EVERY file in assets/runtime/ and assets/env/ for stray ARM64 ELFs..."
           while IFS= read -r -d '' f; do
@@ -408,9 +408,9 @@ jobs:
 
       - name: Verify APK Signature & Compute Checksums
         run: |
-          apksigner verify --verbose dist/antigravity-v2.8.1-x86_64.apk
+          apksigner verify --verbose dist/antigravity-v2.8.2-x86_64.apk
           cd dist
-          sha256sum antigravity-v2.8.1-x86_64.apk > SHA256SUMS-x86_64.txt
+          sha256sum antigravity-v2.8.2-x86_64.apk > SHA256SUMS-x86_64.txt
           cat SHA256SUMS-x86_64.txt
 
       - name: Upload x86_64 APK Artifact
@@ -418,5 +418,5 @@ jobs:
         with:
           name: antigravity-x86_64-apk
           path: |
-            dist/antigravity-v2.8.1-x86_64.apk
+            dist/antigravity-v2.8.2-x86_64.apk
             dist/SHA256SUMS-x86_64.txt
