@@ -52,6 +52,13 @@ def _run_gh(cli_args, timeout_sec=30):
     env = os.environ.copy()
     if not env.get("HOME") and os.path.isdir("/data/user/0/com.agy/files"):
         env["HOME"] = "/data/user/0/com.agy/files"
+    if os.path.isdir("/data/user/0") or "ANDROID_ROOT" in env:
+        prefix = env.get("PREFIX") or "/data/user/0/com.agy/files/usr"
+        env["GODEBUG"] = "netdns=cgo"
+        cert = os.path.join(prefix, "etc", "tls", "cert.pem")
+        if os.path.isfile(cert):
+            env["SSL_CERT_FILE"] = cert
+            env["CURL_CA_BUNDLE"] = cert
     try:
         proc = subprocess.run(
             [_find_gh()] + cli_args,

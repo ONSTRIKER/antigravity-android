@@ -35,7 +35,7 @@ public final class ShellBridgeInstaller {
     /** Records which prefix the bulk bridges were generated for. Bump when the
      *  bridge script format changes so a warm launch regenerates them once. */
     private static final String BRIDGE_MARKER = ".agy-bridges";
-    private static final int BRIDGE_FORMAT = 7;
+    private static final int BRIDGE_FORMAT = 8;
 
     private ShellBridgeInstaller() {
     }
@@ -301,6 +301,7 @@ public final class ShellBridgeInstaller {
         sb.append("export GIT_TEMPLATE_DIR=\"$PREFIX/share/git-core/templates\"\n");
         sb.append("export GIT_EXEC_PATH=\"$PREFIX/libexec/git-core\"\n");
         sb.append("export PAGER=\"cat\"\n");
+        sb.append("export TESSDATA_PREFIX=\"$PREFIX/share/tessdata\"\n");
         sb.append("if [ -x \"$PREFIX/bin/").append(target).append("\" ]; then\n");
         sb.append("  exec \"$PREFIX/bin/").append(target).append("\" \"$@\"\n");
         sb.append("else\n");
@@ -342,6 +343,7 @@ public final class ShellBridgeInstaller {
         sb.append("  export OPENSSL_CONF=\"$PREFIX/etc/tls/openssl.cnf\"\n");
         sb.append("  export SSL_CERT_FILE=\"$PREFIX/etc/tls/cert.pem\"\n");
         sb.append("  export CURL_CA_BUNDLE=\"$PREFIX/etc/tls/cert.pem\"\n");
+        sb.append("  export GODEBUG=\"netdns=cgo\"\n");
         sb.append("  exec \"$PREFIX/bin/node\" \"$@\"\n");
         sb.append("}\n");
         sb.append("\n");
@@ -482,6 +484,8 @@ public final class ShellBridgeInstaller {
         sb.append("export OPENSSL_CONF=\"$PREFIX/etc/tls/openssl.cnf\"\n");
         sb.append("export SSL_CERT_FILE=\"$PREFIX/etc/tls/cert.pem\"\n");
         sb.append("export CURL_CA_BUNDLE=\"$PREFIX/etc/tls/cert.pem\"\n");
+        sb.append("export GODEBUG=\"netdns=cgo\"\n");
+        sb.append("export TESSDATA_PREFIX=\"$PREFIX/share/tessdata\"\n");
         sb.append("export LANG=\"C.UTF-8\"\n");
         sb.append("WAIT=0\n");
         sb.append("while { [ ! -x \"$PREFIX/bin/python3\" ] || [ ! -f \"$PREFIX/bin/").append(scriptName).append("\" ]; } && [ \"$WAIT\" -lt 10 ]; do\n");
@@ -521,6 +525,8 @@ public final class ShellBridgeInstaller {
         sb.append("export OPENSSL_CONF=\"$PREFIX/etc/tls/openssl.cnf\"\n");
         sb.append("export SSL_CERT_FILE=\"$PREFIX/etc/tls/cert.pem\"\n");
         sb.append("export CURL_CA_BUNDLE=\"$PREFIX/etc/tls/cert.pem\"\n");
+        sb.append("export GODEBUG=\"netdns=cgo\"\n");
+        sb.append("export TESSDATA_PREFIX=\"$PREFIX/share/tessdata\"\n");
         sb.append("export LANG=\"C.UTF-8\"\n");
         sb.append("WAIT=0\n");
         sb.append("while [ ! -x \"$PREFIX/bin/").append(target).append("\" ]");

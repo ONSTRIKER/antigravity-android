@@ -50,6 +50,7 @@ LOOPBACK_HOSTS = frozenset(("127.0.0.1", "localhost", "::1"))
 TASK_EXECUTOR = ThreadPoolExecutor(max_workers=4, thread_name_prefix="agy_worker")
 RUNNING_JOBS = set()
 RUNNING_LOCK = threading.Lock()
+TASKS_LOCK = threading.Lock()
 
 
 def get_core_state_path():
@@ -66,13 +67,22 @@ def _notify_bin():
 def log(msg):
     ts = time.strftime("%Y-%m-%d %H:%M:%S")
     formatted = f"[{ts}] {msg}"
-    print(formatted, flush=True)
+    stdout_is_log = False
     try:
-        os.makedirs(CONFIG_DIR, exist_ok=True)
-        with open(LOG_FILE, "a", encoding="utf-8") as f:
-            f.write(formatted + "\n")
+        if os.path.exists(LOG_FILE):
+            st_out = os.fstat(sys.stdout.fileno())
+            st_log = os.stat(LOG_FILE)
+            stdout_is_log = (st_out.st_dev == st_log.st_dev and st_out.st_ino == st_log.st_ino)
     except Exception:
         pass
+    print(formatted, flush=True)
+    if not stdout_is_log:
+        try:
+            os.makedirs(CONFIG_DIR, exist_ok=True)
+            with open(LOG_FILE, "a", encoding="utf-8") as f:
+                f.write(formatted + "\n")
+        except Exception:
+            pass
 
 
 def notify(title, message, tag=None):
@@ -373,19 +383,20 @@ def _run_task_worker(task):
     if wake_app:
         wake_antigravity_app()
 
-    # Update execution metadata in task record
+    # Update execution metadata in task record (serialized with scheduler via TASKS_LOCK)
     try:
-        all_tasks = load_tasks()
-        for t in all_tasks:
-            if t.get("id") == task_id:
-                t["last_run_status"] = "success" if success else "failed"
-                t["last_run_duration"] = duration
-                t["last_run_ts"] = time.time()
-                t["last_output"] = output[:1000]
-                if dispatched_cascade_id:
-                    t["last_cascade_id"] = dispatched_cascade_id
-                break
-        save_tasks(all_tasks)
+        with TASKS_LOCK:
+            all_tasks = load_tasks()
+            for t in all_tasks:
+                if t.get("id") == task_id:
+                    t["last_run_status"] = "success" if success else "failed"
+                    t["last_run_duration"] = duration
+                    t["last_run_ts"] = time.time()
+                    t["last_output"] = output[:1000]
+                    if dispatched_cascade_id:
+                        t["last_cascade_id"] = dispatched_cascade_id
+                    break
+            save_tasks(all_tasks)
     except Exception as e:
         log(f"Error saving task completion status: {e}")
 
@@ -399,4 +410,10 @@ def execute_action_async(task):
         if task_id in RUNNING_JOBS:
             log(f"Task [{task_id}] already running. Skipping overlap.")
             return
-    TASK_EXECUTOR.submit(_run_task_worker, task)
+        RUNNING_JOBS.add(task_id)
+    try:
+        TASK_EXECUTOR.submit(_run_task_worker, task)
+    except Exception:
+        with RUNNING_LOCK:
+            RUNNING_JOBS.discard(task_id)
+        raise
