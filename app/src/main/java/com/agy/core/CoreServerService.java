@@ -63,10 +63,65 @@ public final class CoreServerService extends Service {
         supervisor.start();
 
         startBackgroundDaemon();
+        nudgeShizukuIfStopped();
         try {
             ProactiveAlarmReceiver.restorePersistedAlarms(this);
         } catch (Throwable ignored) {
         }
+    }
+
+    /**
+     * Best-effort belt-and-suspenders Shizuku auto-start nudge after boot/service start.
+     * Checks if rish is already reachable; if not and Shizuku is installed, broadcasts the
+     * documented moe.shizuku.privileged.api.START intent (supported by thedjchi/Shizuku
+     * v13.7.0+ with WRITE_SECURE_SETTINGS) so Shizuku starts automatically once Wi-Fi is up.
+     */
+    private void nudgeShizukuIfStopped() {
+        new Thread(() -> {
+            try {
+                Thread.sleep(8000);
+                if (destroyed) {
+                    return;
+                }
+                try {
+                    getPackageManager().getPackageInfo("moe.shizuku.privileged.api", 0);
+                } catch (Exception notInstalled) {
+                    return;
+                }
+                File filesDir = getFilesDir();
+                File prefix = new File(filesDir, "usr");
+                File rishBin = new File(prefix, "bin/rish");
+                if (rishBin.isFile()) {
+                    ProcessBuilder pb = new ProcessBuilder(
+                            "/system/bin/sh",
+                            rishBin.getAbsolutePath(),
+                            "-c",
+                            "echo ok");
+                    pb.directory(filesDir);
+                    pb.redirectErrorStream(true);
+                    pb.environment().put("PREFIX", prefix.getAbsolutePath());
+                    pb.environment().put("RISH_APPLICATION_ID", getPackageName());
+                    pb.environment().put("AGY_APPLICATION_ID", getPackageName());
+                    Process p = pb.start();
+                    boolean finished = p.waitFor(5, TimeUnit.SECONDS);
+                    if (finished && p.exitValue() == 0) {
+                        return;
+                    }
+                    if (!finished) {
+                        p.destroyForcibly();
+                    }
+                }
+                if (destroyed) {
+                    return;
+                }
+                Log.i(TAG, "Shizuku not running; broadcasting moe.shizuku.privileged.api.START");
+                Intent startIntent = new Intent("moe.shizuku.privileged.api.START");
+                startIntent.setPackage("moe.shizuku.privileged.api");
+                sendBroadcast(startIntent);
+            } catch (Throwable t) {
+                Log.w(TAG, "Shizuku auto-start nudge skipped: " + t.getMessage());
+            }
+        }, "ShizukuBootNudge").start();
     }
 
     private void startBackgroundDaemon() {

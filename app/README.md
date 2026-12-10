@@ -72,7 +72,7 @@ graph TD
 Ядро системы (`language_server`) компилируется под Linux/Glibc и выполняется в окружении Android через кастомный загрузчик `libloader.so` с эмуляцией инструкций LSE (`liblse_compat.so`).
 
 - **`CoreServerService` и `VoiceForegroundService`**: 
-  - `CoreServerService` запускается как `ForegroundService` с типом `dataSync` и иконкой в трее (`ForegroundNotification`), удерживая CPU WakeLock (`WakeLockHolder` с `PARTIAL_WAKE_LOCK`) для непрерывной работы агента при выключенном экране, и управляет жизненным циклом супервизора ядра, HTTP Gateway и фонового демона `agy-daemon`.
+  - `CoreServerService` запускается как `ForegroundService` с типом `dataSync` и иконкой в трее (`ForegroundNotification`), удерживая CPU WakeLock (`WakeLockHolder` с `PARTIAL_WAKE_LOCK`) для непрерывной работы агента при выключенном экране, управляет жизненным циклом супервизора ядра, HTTP Gateway и фонового демона `agy-daemon`, а также отправляет резервный broadcast `moe.shizuku.privileged.api.START` (`nudgeShizukuIfStopped`), если Shizuku установлен, но ещё не запущен после перезагрузки.
   - `VoiceForegroundService` поддерживает фоновые голосовые сессии Live Voice Call и диктовку с `PARTIAL_WAKE_LOCK`, `WifiManager.WIFI_MODE_FULL_LOW_LATENCY` (`WifiLock`, предотвращающим обрывы gRPC-стрима энергосбережением Wi-Fi на Android 14–17) и мягким аудиофокусом.
 - **`CoreLauncher`**:
   - Управляет установкой фазы 1 (распаковка и верификация ядра) и запуском нативного процесса.
