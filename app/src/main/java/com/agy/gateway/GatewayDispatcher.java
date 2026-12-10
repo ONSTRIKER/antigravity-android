@@ -25,6 +25,7 @@ public final class GatewayDispatcher {
     private final ExecHandler execHandler;
     private final PhoneAgentHandler phoneAgentHandler;
     private final PersonalAssistantHandler personalAssistantHandler;
+    private final IdeWorkspaceHandler ideWorkspaceHandler;
 
     public GatewayDispatcher(Context context, LogRingBuffer logBuffer) {
         this.appContext = context.getApplicationContext();
@@ -39,6 +40,7 @@ public final class GatewayDispatcher {
         this.execHandler = new ExecHandler(context, this.commandHistory, logBuffer);
         this.phoneAgentHandler = new PhoneAgentHandler(context);
         this.personalAssistantHandler = new PersonalAssistantHandler(context);
+        this.ideWorkspaceHandler = new IdeWorkspaceHandler(context);
     }
 
     public JSONObject dispatch(String command, JSONObject payload) {
@@ -114,6 +116,8 @@ public final class GatewayDispatcher {
                 return personalAssistantHandler.handleCommsHistory(payload);
             case "assistant_permissions":
                 return personalAssistantHandler.handlePermissions(payload);
+            case "ide":
+                return ideWorkspaceHandler.handle(payload);
             case "logs":
                 JSONObject logsResp = new JSONObject();
                 try {

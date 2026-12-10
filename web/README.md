@@ -67,6 +67,11 @@ web/
 ├── antigravity-icon.png          # Иконка приложения
 ├── google_signin.svg             # Векторный ассет кнопки входа
 ├── symbols-icons/                # Локальный кэш иконок Material Symbols
+├── ide/                          # Встроенная Antigravity IDE (офлайн Monaco Editor 0.52.2, File Explorer, Search, Git Diff, Problems)
+│   ├── index.html                # Оболочка встроенного редактора (работает same-origin через LocalAssetServer)
+│   ├── ide.css                   # Темная/светлая тема IDE и адаптивный layout для Fold / 15" OLED
+│   ├── ide.js                    # Клиент Monaco + dual-mode транспорт (AndroidBridge.ideInvoke / HTTP /ide/api) + Ask Agent
+│   └── monaco/vs/                # Офлайн-бандл Monaco Editor 0.52.2 (без внешних CDN)
 ├── workers/                      # Модули интеграции с PDF.js
 │   ├── pdf.min.mjs               # Библиотека PDF.js core
 │   ├── pdf.worker.mjs            # Воркер парсинга PDF
@@ -112,7 +117,7 @@ web/
 | **`patches/web_optimizations.js`** | IIFE | ~3.0 KB | Ликвидация 300мс задержки тапа, синхронизация `--agy-vvh`/`--agy-vvw` и полноширинного drawer-сайдбара на узких/внешних экранах Fold, GPU-композитинг. |
 | **`patches/touch_model_menu.js`** | IIFE | ~6.7 KB | Адаптация hover-меню выбора моделей Base UI под сенсорный ввод. |
 | **`patches/theme_sync.js`** | IIFE | ~5.7 KB | MutationObserver за классами `<html>`/`<body>` и передача смены темы в нативный Android. |
-| **`patches/mobile_bridge.js`** | IIFE | ~99 KB | Quick Controls, Extra-Keys, Share Sheet, вставка изображений из буфера, десктопное контекстное меню ПКМ / тачпада (`desktop_clipboard.js`: `Copy`, `Cut`, `Paste`, `Paste Image`, `Select All` + мост `readClipboardText`/`writeClipboardText` и горячие клавиши `Ctrl`/`⌘`), интеграция `VoiceForegroundService` и авто-переподключение Live Voice при обрывах стрима (`Reconnect`). |
+| **`patches/mobile_bridge.js`** | IIFE | ~108 KB | Quick Controls, встроенная split-pane панель Antigravity IDE (`ide_panel.js`), Extra-Keys, Share Sheet, вставка изображений из буфера, десктопное контекстное меню ПКМ / тачпада (`desktop_clipboard.js`: `Copy`, `Cut`, `Paste`, `Paste Image`, `Select All` + мост `readClipboardText`/`writeClipboardText` и горячие клавиши `Ctrl`/`⌘`), интеграция `VoiceForegroundService` и авто-переподключение Live Voice при обрывах стрима (`Reconnect`). |
 | **`patches/startup_ready.js`** | IIFE | ~4.7 KB | Детектор первого полезного рендера DOM и перехватчик JS-ошибок для `AndroidBridge`. |
 | **`main.js`** | Raw + Patch | ~9.5 MB | Рабочий бандл React UI, пропатченный скриптом `patch_main.py`. |
 
