@@ -4,6 +4,7 @@ import android.content.Context;
 import android.net.ConnectivityManager;
 import android.net.LinkProperties;
 import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.os.Build;
 import android.util.Log;
 
@@ -49,19 +50,35 @@ public final class NetworkMonitor {
                 return;
             }
             ConnectivityManager.NetworkCallback cb = new ConnectivityManager.NetworkCallback() {
+                private volatile boolean lastValidated = false;
+
                 @Override
                 public void onAvailable(Network network) {
+                    lastValidated = false;
                     notifyChanged();
                 }
 
                 @Override
                 public void onLost(Network network) {
+                    lastValidated = false;
                     notifyChanged();
                 }
 
                 @Override
                 public void onLinkPropertiesChanged(Network network, LinkProperties linkProperties) {
                     notifyChanged();
+                }
+
+                @Override
+                public void onCapabilitiesChanged(Network network, NetworkCapabilities caps) {
+                    boolean validated = caps != null
+                            && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+                    if (validated && !lastValidated) {
+                        lastValidated = true;
+                        notifyChanged();
+                    } else if (!validated) {
+                        lastValidated = false;
+                    }
                 }
             };
             cm.registerDefaultNetworkCallback(cb);

@@ -21,7 +21,7 @@ modules/patches/
 │   ├── gates/               # Обход CLI gate и Enterprise Auth
 │   ├── syscalls/            # Замена seccomp-блокируемых faccessat2/fchmodat2
 │   ├── sigill/              # Защита обработчика SIGILL (для liblse_compat)
-│   ├── resolv/              # Редирект /etc/resolv.conf на относительный путь
+│   ├── resolv/              # Редирект /etc/resolv.conf и /etc/hosts на относительные пути etc//...
 │   └── failfast/            # Подавление проверок CPU ARMv8.0-A и preinit atomic
 └── tests/                   # Модульные и интеграционные тесты
     ├── test_byte_replacer.py
@@ -42,7 +42,7 @@ modules/patches/
 | **syscalls** | `faccessat` | `syscall.faccessat2` (sys_439: `0xd28036e0`) | Ретаргетинг на `faccessat` (sys_48: `0xd2800600`) |
 | **syscalls** | `fchmodat` | `syscall.fchmodat2` (sys_452: `0xd2803880`) | Ретаргетинг на `fchmodat` (sys_53: `0xd28006a0`) |
 | **sigill** | `sigill_handler` | Вызов `rt_sigaction` в рантайме Go | Игнорирование сигнала `SIGILL` (4) для сохранения обработчика `liblse_compat.so` |
-| **resolv** | `resolv_redirect` | Строка `/etc/resolv.conf` (16 байт) | Замена на `etc//resolv.conf` без изменения длины |
+| **resolv** | `resolv_redirect` | Строки `/etc/resolv.conf` (16 байт) и `/etc/hosts` (10 байт, Go `net/hosts.go`) | Замена на `etc//resolv.conf` и `etc//hosts` без изменения длины |
 | **failfast** | `crash_suppressor` | ARMv8.0-A CPU feature check (`0x7701180`) & preinit atomic (`0x7765c60`) | Branch `b +0x64` в обход проверки LSE/CRC/AES и замена `ldaddal` на `ldr`/`str` для полной совместимости с процессорами ARMv8.0-A (Snapdragon 660 и др., без аппаратного LSE) |
 
 ---

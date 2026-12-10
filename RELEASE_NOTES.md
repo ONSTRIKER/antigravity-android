@@ -1,4 +1,4 @@
-# Antigravity for Android v2.10.1
+# Antigravity for Android v2.10.3
 
 ## Спецификация пакетов релиза
 
@@ -7,6 +7,18 @@
 | **`antigravity.apk`** | `com.agy` | 45157 | Стандартная редакция с оригинальными проверками Google (чистая версия без модификаций кода аутентификации). |
 | **`antigravity-region-bypass.apk`** | `com.agy` | 45157 | Редакция с обходом проверки учетных записей (позволяет авторизоваться под аккаунтами, блокируемыми со стороны Google; требует наличия сетевого туннеля/VPN). |
 | **`SHA256SUMS.txt`** | — | — | Криптографические контрольные суммы бинарных файлов. |
+
+---
+
+## Изменения и исправления (v2.10.3)
+
+* **Исправление отмены голосового ввода (Voice-to-Text `StreamAudioTranscription`) на IPv4-only Wi-Fi (`resolv_redirect.py`, `DnsCollector.java`, `NetworkConfigWriter.java`, `NetworkMonitor.java`, `AndroidManifest.xml`):**
+  * В патч ядра `resolv_redirect` добавлен редирект Go `net/hosts.go` (`/etc/hosts` → `etc//hosts`, 10 байт, для ARM64 и Intel `x86_64`).
+  * `DnsCollector` теперь использует DNS-серверы только активной сети (не смешивая недоступные сотовые IPv6 DNS в Wi-Fi `resolv.conf`) и проверяет наличие реального глобального IPv6 default route (`hasActiveIpv6DefaultRoute`).
+  * `NetworkConfigWriter` на IPv4-only Wi-Fi автоматически резолвит и записывает IPv4-адреса Google gRPC/ASR эндпоинтов в `files/etc/hosts` (и мгновенно сбрасывает обратно на чистый `hosts` при переходе на IPv6-сотовую сеть), полностью устраняя сбой `dial tcp [2001:4860:...]:443: connect: network is unreachable`, из-за которого голосовой ввод мгновенно отменялся.
+  * В `AndroidManifest.xml` добавлены `<queries>` для `android.speech.RecognitionService` и `RECOGNIZE_SPEECH` (для стабильной работы встроенного `SpeechRecognizer` на Android 11–17).
+* **Безопасная очистка симлинков и read-only каталогов при обновлении рантайма (`CoreInstaller.wipe`):**
+  * Переведена на `Os.lstat()` + `Os.chmod(0700)` + `Os.remove()`, устраняя ошибку `cannot delete .../runtime/termux-data/com.termux/files/usr/glibc`.
 
 ---
 
