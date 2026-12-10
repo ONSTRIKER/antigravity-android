@@ -132,18 +132,20 @@ def measure_memory_kb(port):
             if pid in skip_pids:
                 continue
             try:
-                raw_cmd = open(f"/proc/{entry}/cmdline", "rb").read().decode("utf-8", "ignore")
+                with open(f"/proc/{entry}/cmdline", "rb") as cf:
+                    raw_cmd = cf.read().decode("utf-8", "ignore")
                 argv0 = os.path.basename(raw_cmd.split("\x00", 1)[0])
                 if argv0 not in ("node", "code-server") and not argv0.startswith("node-"):
                     continue
                 if "code-server" in raw_cmd and (target in raw_cmd or "entry" in raw_cmd or "extensionHost" in raw_cmd or "bootstrap-fork" in raw_cmd):
                     pids.append(pid)
-                    for line in open(f"/proc/{entry}/status", "r", errors="ignore"):
-                        if line.startswith("VmRSS:"):
-                            parts = line.split()
-                            if len(parts) >= 2 and parts[1].isdigit():
-                                total_kb += int(parts[1])
-                            break
+                    with open(f"/proc/{entry}/status", "r", errors="ignore") as sf:
+                        for line in sf:
+                            if line.startswith("VmRSS:"):
+                                parts = line.split()
+                                if len(parts) >= 2 and parts[1].isdigit():
+                                    total_kb += int(parts[1])
+                                break
             except Exception:
                 continue
     except Exception:
