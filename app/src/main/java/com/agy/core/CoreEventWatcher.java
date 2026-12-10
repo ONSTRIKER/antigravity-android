@@ -80,6 +80,14 @@ public final class CoreEventWatcher {
             }
             String lower = safeLine.toLowerCase(Locale.US);
 
+            // 0. Ignore benign liblse_compat (ARM64 SIGILL) and libseccomp_compat (x86_64 SIGSYS) startup banners
+            if (lower.startsWith("[lse_compat]")
+                    || lower.startsWith("[seccomp_compat]")
+                    || ((lower.contains("[lse_compat]") || lower.contains("[seccomp_compat]") || lower.contains("libseccomp_compat"))
+                    && (lower.contains("init:") || lower.contains("success:") || lower.contains("installed")))) {
+                return;
+            }
+
             // 1. Fatal errors (highest priority)
             if (lower.contains("panic:")
                     || lower.contains("fatal error:")

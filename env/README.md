@@ -244,8 +244,10 @@ env/
    - [x] Исправить вычисление `$HOME` в `env/overlay/bin/agy-upgrade` на `HOME="${HOME:-$(dirname "$PREFIX")}"` (выполнено в Заходе 1).
    - [x] Заменить жесткий путь к логотипу в `env/overlay/bin/agy-notify` на относительный путь через ассеты приложения или `$PREFIX/share/antigravity/logo.png` с fallback на системную иконку (выполнено в Заходе 1).
    - Использовать переносимый шебанг `#!/usr/bin/env bash` или `#!/bin/sh` для всех скриптов репозитория перед упаковкой.
-3. **Оптимизация bridge-генератора в `pkg`:**
+3. **Оптимизация bridge-генератора и `rewrite_prefix()` в `pkg`:**
    - [x] Генерировать runtime-мосты только для тех файлов, которые были добавлены текущим установленным пакетом (из списка `$pkg_files`), а не для всех файлов каталога `$PREFIX/bin` (выполнено в Заходе 1).
+   - [x] Пропускать каталоги при передаче списка файлов `.deb` в `rewrite_prefix()` через `stdin` (`env/pkg/lib/util.sh`), устраняя рекурсивный `grep -r`/`sed -i` по всему `$PREFIX` на каждый распакованный пакет.
+   - [x] Устранить гонку записи `last_cron_min` (`TASKS_LOCK` + сохранение до запуска воркеров) и дублирование логов в `env/overlay/lib/daemon/{scheduler,executor}.py`, а также принудительно задавать `GODEBUG=netdns=cgo` и `SSL_CERT_FILE` в `env/overlay/bin/agy-mcp-{room,github}`.
 4. **Интеграция LSE-компонентов:**
    - Добавить цель `liblse_compat` в `env/build.sh`.
    - При необходимости использования LSE-эмуляции в Bionic предусмотреть явную сборку `liblse_compat_bionic.so` через Android NDK без зависимостей от `libc.so.6`.

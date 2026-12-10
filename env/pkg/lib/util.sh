@@ -35,8 +35,10 @@ rewrite_prefix() {
     esc="$(printf '%s' "$PREFIX" | sed 's/[\\&@]/\\&/g')"
 
     local targets=("$@")
+    local from_stdin=0
     if [ "${#targets[@]}" -eq 0 ]; then
         if [ ! -t 0 ]; then
+            from_stdin=1
             # Read targets from stdin
             local item
             while IFS= read -r item; do
@@ -45,19 +47,22 @@ rewrite_prefix() {
         fi
     fi
 
-    # Fall back to $PREFIX if no arguments and stdin was empty
-    if [ "${#targets[@]}" -eq 0 ]; then
+    # Fall back to $PREFIX only if no arguments were given and not piped from stdin
+    if [ "${#targets[@]}" -eq 0 ] && [ "$from_stdin" -eq 0 ]; then
         targets=("$PREFIX")
     fi
 
-    # Separate existing regular files, symlinks, and directories
+    # Separate existing regular files, symlinks, and directories.
+    # When paths arrive via stdin (e.g. a .deb file manifest), files are already
+    # enumerated individually, so skip directory entries to avoid recursively
+    # scanning all of $PREFIX/lib, $PREFIX/share, etc. on every package unpack.
     local files=() links=() dirs=() t link_dst new_dst
     for t in "${targets[@]}"; do
         if [ -L "$t" ]; then
             links+=("$t")
         elif [ -f "$t" ]; then
             files+=("$t")
-        elif [ -d "$t" ]; then
+        elif [ -d "$t" ] && [ "$from_stdin" -eq 0 ]; then
             dirs+=("$t")
         fi
     done
