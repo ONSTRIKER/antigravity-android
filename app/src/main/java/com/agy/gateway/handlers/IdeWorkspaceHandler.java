@@ -30,6 +30,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -50,7 +51,10 @@ public final class IdeWorkspaceHandler {
     private static final int MAX_FLAT_FILES = 3000;
     private static final int MAX_SEARCH_RESULTS = 200;
     private static final int GIT_TIMEOUT_SEC = 15;
+    private static final int CODE_SERVER_TIMEOUT_SEC = 35;
+    private static final int DEFAULT_CODE_SERVER_PORT = 18080;
     private static final int MAX_GIT_OUTPUT_BYTES = 2 * 1024 * 1024;
+    private static final AtomicBoolean CODE_SERVER_INSTALLING = new AtomicBoolean(false);
 
     private static final Set<String> IGNORED_DIRS = new HashSet<>(Arrays.asList(
             ".git", "node_modules", ".gradle", "build", "__pycache__",
@@ -110,6 +114,16 @@ public final class IdeWorkspaceHandler {
                     return handleGitCommit(payload);
                 case "git_log":
                     return handleGitLog(payload);
+                case "codeserver_status":
+                    return handleCodeServerStatus(payload);
+                case "codeserver_start":
+                    return handleCodeServerStart(payload, false);
+                case "codeserver_restart":
+                    return handleCodeServerStart(payload, true);
+                case "codeserver_stop":
+                    return handleCodeServerStop(payload);
+                case "codeserver_install":
+                    return handleCodeServerInstall(payload);
                 default:
                     return errorJson("unknown ide action: " + action);
             }
@@ -1067,6 +1081,175 @@ public final class IdeWorkspaceHandler {
             case "gs": return "javascript";
             default: return "plaintext";
         }
+    }
+
+    private static int validateCodeServerPort(int rawPort) {
+        if (rawPort == 0) {
+            return DEFAULT_CODE_SERVER_PORT;
+        }
+        if (rawPort < 1024 || rawPort > 65535
+                || rawPort == 45157 || rawPort == 45158
+                || (rawPort >= 45160 && rawPort <= 45163)) {
+            return DEFAULT_CODE_SERVER_PORT;
+        }
+        return rawPort;
+    }
+
+    private JSONObject handleCodeServerStatus(JSONObject payload) throws Exception {
+        int port = validateCodeServerPort(payload.optInt("port", DEFAULT_CODE_SERVER_PORT));
+        List<String> args = Arrays.asList("status", "--port", String.valueOf(port), "--json");
+        JSONObject res = runCodeServerCli(args, 10);
+        if (CODE_SERVER_INSTALLING.get()) {
+            res.put("installing", true);
+        }
+        return res;
+    }
+
+    private JSONObject handleCodeServerStart(JSONObject payload, boolean restart) throws Exception {
+        int port = validateCodeServerPort(payload.optInt("port", DEFAULT_CODE_SERVER_PORT));
+        List<String> args = new ArrayList<>();
+        args.add(restart ? "restart" : "start");
+        args.add("--port");
+        args.add(String.valueOf(port));
+        String folderRaw = payload.optString("folder", "").trim();
+        if (!folderRaw.isEmpty()) {
+            File safeDir = resolveSafePath(folderRaw);
+            if (safeDir.isDirectory()) {
+                args.add("--folder");
+                args.add(safeDir.getAbsolutePath());
+            }
+        }
+        String theme = payload.optString("theme", "").trim().toLowerCase(Locale.US);
+        if ("dark".equals(theme) || "light".equals(theme)) {
+            args.add("--theme");
+            args.add(theme);
+        }
+        args.add("--json");
+        return runCodeServerCli(args, CODE_SERVER_TIMEOUT_SEC);
+    }
+
+    private JSONObject handleCodeServerStop(JSONObject payload) throws Exception {
+        int port = validateCodeServerPort(payload.optInt("port", DEFAULT_CODE_SERVER_PORT));
+        return runCodeServerCli(Arrays.asList("stop", "--port", String.valueOf(port), "--json"), 15);
+    }
+
+    private JSONObject handleCodeServerInstall(JSONObject payload) throws Exception {
+        final boolean force = payload.optBoolean("force", false);
+        if (!CODE_SERVER_INSTALLING.compareAndSet(false, true)) {
+            JSONObject busy = new JSONObject();
+            busy.put("ok", true);
+            busy.put("installing", true);
+            busy.put("stage", "Installation already in progress...");
+            return busy;
+        }
+        Thread installer = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    List<String> args = new ArrayList<>();
+                    args.add("install");
+                    if (force) {
+                        args.add("--force");
+                    }
+                    args.add("--json");
+                    runCodeServerCli(args, 600);
+                } catch (Throwable t) {
+                    Log.w(TAG, "code-server install failed: " + t.getMessage());
+                } finally {
+                    CODE_SERVER_INSTALLING.set(false);
+                }
+            }
+        }, "IdeCodeServerInstaller");
+        installer.setDaemon(true);
+        installer.start();
+
+        JSONObject started = new JSONObject();
+        started.put("ok", true);
+        started.put("installing", true);
+        started.put("stage", "Starting native code-server installation...");
+        started.put("percent", 2);
+        return started;
+    }
+
+    private JSONObject runCodeServerCli(List<String> cliArgs, int timeoutSec) throws Exception {
+        File filesDir = appContext.getFilesDir();
+        File prefix = EnvPaths.prefix(appContext);
+        File python = new File(prefix, "bin/python3");
+        File script = new File(prefix, "bin/agy-code-server");
+        if (!python.isFile() || !script.isFile()) {
+            JSONObject missing = new JSONObject();
+            missing.put("ok", true);
+            missing.put("installed", false);
+            missing.put("running", false);
+            missing.put("error", "agy-code-server helper not installed yet");
+            return missing;
+        }
+
+        List<String> cmd = new ArrayList<>();
+        cmd.add(python.getAbsolutePath());
+        cmd.add("-B");
+        cmd.add(script.getAbsolutePath());
+        cmd.addAll(cliArgs);
+
+        ProcessBuilder pb = new ProcessBuilder(cmd);
+        pb.directory(filesDir);
+        Map<String, String> env = pb.environment();
+        env.put("HOME", filesDir.getAbsolutePath());
+        env.put("PREFIX", prefix.getAbsolutePath());
+        env.put("LD_LIBRARY_PATH", new File(prefix, "lib").getAbsolutePath());
+        env.remove("LD_PRELOAD");
+        env.put("PATH", new File(prefix, "bin").getAbsolutePath() + ":/system/bin");
+        env.put("GIT_CONFIG_NOSYSTEM", "1");
+        env.put("GODEBUG", "netdns=cgo");
+        env.put("PYTHONDONTWRITEBYTECODE", "1");
+        File cert = new File(prefix, "etc/tls/cert.pem");
+        if (cert.isFile()) {
+            env.put("SSL_CERT_FILE", cert.getAbsolutePath());
+            env.put("CURL_CA_BUNDLE", cert.getAbsolutePath());
+            env.put("GIT_SSL_CAINFO", cert.getAbsolutePath());
+        }
+
+        Process proc = pb.start();
+        try {
+            proc.getOutputStream().close();
+        } catch (Exception ignored) {
+        }
+
+        ByteArrayOutputStream outBuf = new ByteArrayOutputStream();
+        ByteArrayOutputStream errBuf = new ByteArrayOutputStream();
+        Thread tOut = startDrainThread(proc.getInputStream(), outBuf);
+        Thread tErr = startDrainThread(proc.getErrorStream(), errBuf);
+
+        boolean finished = proc.waitFor(timeoutSec, TimeUnit.SECONDS);
+        if (!finished) {
+            proc.destroyForcibly();
+            return errorJson("code-server manager timed out");
+        }
+        tOut.join(2000);
+        tErr.join(2000);
+
+        String stdout = new String(outBuf.toByteArray(), StandardCharsets.UTF_8).trim();
+        String stderr = new String(errBuf.toByteArray(), StandardCharsets.UTF_8).trim();
+        if (!stdout.isEmpty()) {
+            // Take the last JSON line if any informational lines preceded it
+            String[] lines = stdout.split("\n");
+            for (int i = lines.length - 1; i >= 0; i--) {
+                String line = lines[i].trim();
+                if (line.startsWith("{") && line.endsWith("}")) {
+                    try {
+                        return new JSONObject(line);
+                    } catch (Exception ignored) {
+                    }
+                }
+            }
+        }
+        if (proc.exitValue() == 0) {
+            JSONObject ok = new JSONObject();
+            ok.put("ok", true);
+            ok.put("output", stdout);
+            return ok;
+        }
+        return errorJson(!stderr.isEmpty() ? stderr : ("code-server exited " + proc.exitValue()));
     }
 
     private static JSONObject errorJson(String msg) {

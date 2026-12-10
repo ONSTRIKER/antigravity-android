@@ -1,4 +1,4 @@
-# Antigravity for Android v2.9.0
+# Antigravity for Android v2.10.0
 
 ## Спецификация пакетов релиза
 
@@ -7,6 +7,18 @@
 | **`antigravity.apk`** | `com.agy` | 45157 | Стандартная редакция с оригинальными проверками Google (чистая версия без модификаций кода аутентификации). |
 | **`antigravity-region-bypass.apk`** | `com.agy` | 45157 | Редакция с обходом проверки учетных записей (позволяет авторизоваться под аккаунтами, блокируемыми со стороны Google; требует наличия сетевого туннеля/VPN). |
 | **`SHA256SUMS.txt`** | — | — | Криптографические контрольные суммы бинарных файлов. |
+
+---
+
+## Изменения и исправления (v2.10.0)
+
+* **Полноценная встроенная VS Code IDE (`code-server` 4.149.1 / Code 1.149.1) + Dual-Mode переключатель с офлайн Monaco (`agy-code-server`, `IdeWorkspaceHandler.java`, `LoopbackSidecarProxy.java`, `ide_panel.js`):**
+  * Встроенная панель `IDE` (`Ctrl+Shift+E` / `Alt+I` / вкладка `IDE` / Settings → Android Tools) теперь по умолчанию запускает **Full VS Code (`code-server`)** прямо на нативном Android Bionic loopback (`127.0.0.1:18080`, ~130 МБ RSS) с полноценным рабочим пространством VS Code, магазином расширений OpenVSX, полными LSP, встроенным bash-терминалом (`node-pty`), ripgrep-поиском и нативным Git — и позволяет в 1 клик переключаться между **VS Code** и мгновенным офлайн **Monaco**.
+  * **Установщик и менеджер `agy-code-server` (`aarch64` и `x86_64`):** автоматическая загрузка нативных пакетов `nodejs-24` + `code-server` из Termux User Repository с проверкой SHA-256, релокацией путей в `$PREFIX`, автоматическим исправлением нативных `.node` аддонов (`spdlog.node`, `watchdog.node`, `watcher.node`, `vscode-sqlite3.node`, `pty.node` из `.pnpm`) для исключения ошибок `dlopen`, а также чистыми настройками по умолчанию (скрытая боковая панель Copilot, bash-профиль, отключенная телеметрия).
+  * **Управление жизненным циклом прямо в UI:** переключение воркспейсов, индикатор RAM/порта, кнопка **Full** (открытие VS Code в полноэкранном `LocalPreviewDialog`), кнопка **Stop/Start** для мгновенного освобождения RAM, и карточка установки в 1 клик с живым прогресс-баром на новых устройствах.
+  * **Исправление `LoopbackSidecarProxy`:** удаление `Content-Length` (исключающее обрезку gzip-сжатых бандлов вроде `workbench.js` после прозрачной декомпрессии `HttpURLConnection`) и `X-Frame-Options` для встроенных loopback sidecar-приложений.
+* **Десктопный буфер обмена, OpenJDK/Gradle пути (`BRIDGE_FORMAT = 10`) и системная RAM (`DeviceHandler`):**
+  * В релиз включены портированные исправления: правый клик / буфер обмена `desktop_clipboard.js`, системная память в `DeviceHandler` и корректные переменные `GRADLE_OPTS` / `ANDROID_PREFS_ROOT` для OpenJDK.
 
 ---
 

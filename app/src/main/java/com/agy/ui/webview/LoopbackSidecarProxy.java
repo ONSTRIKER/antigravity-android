@@ -34,7 +34,7 @@ public final class LoopbackSidecarProxy {
 
     private static final String TAG = "LoopbackSidecarProxy";
     private static final int CONNECT_TIMEOUT_MS = 5000;
-    private static final int DEFAULT_READ_TIMEOUT_MS = 15000;
+    private static final int DEFAULT_READ_TIMEOUT_MS = 30000;
     private static final int MAX_REDIRECT_HOPS = 5;
     private static final int MAX_TRACKED_PORTS = 64;
     private static final int MAX_COOKIES_PER_PORT = 32;
@@ -414,6 +414,8 @@ public final class LoopbackSidecarProxy {
             }
             if ("Transfer-Encoding".equalsIgnoreCase(key)
                     || "Content-Encoding".equalsIgnoreCase(key)
+                    || "Content-Length".equalsIgnoreCase(key)
+                    || "X-Frame-Options".equalsIgnoreCase(key)
                     || "Connection".equalsIgnoreCase(key)
                     || "Keep-Alive".equalsIgnoreCase(key)) {
                 continue;

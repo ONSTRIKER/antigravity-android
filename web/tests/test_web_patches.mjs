@@ -604,14 +604,23 @@ function createMockDom() {
   windowObj.__agMobileBridge.closeDrawer();
   assert.equal(document.getElementById('ag-mb-drawer').classList.contains('ag-mb-open'), false);
 
-  // 1k. Embedded Monaco IDE panel toggle, right-edge tab, and iframe creation
+  // 1k. Dual-Mode Embedded IDE panel (Full VS Code code-server + Offline Monaco)
   assert.ok(document.getElementById('ag-ide-edge-tab'), 'Docked IDE edge tab should be mounted');
   assert.equal(windowObj.__agMobileBridge.isIdeOpen(), false);
+  assert.equal(windowObj.__agMobileBridge.getIdeMode(), 'vscode');
   windowObj.__agMobileBridge.openIde();
   assert.equal(windowObj.__agMobileBridge.isIdeOpen(), true);
   assert.ok(document.getElementById('ag-ide-pane').classList.contains('ag-ide-open'));
+  assert.ok(document.getElementById('ag-ide-vscode-frame'), 'Full VS Code iframe should be mounted');
   assert.equal(document.getElementById('ag-ide-frame').src, './ide/index.html');
   assert.equal(windowObj.__agMobileBridge.probe().ideOpen, true);
+  assert.equal(windowObj.__agMobileBridge.probe().ideMode, 'vscode');
+  assert.equal(windowObj.__agMobileBridge.setIdeMode('monaco'), 'monaco');
+  assert.equal(document.getElementById('ag-ide-monaco-wrap').style.display, 'flex');
+  assert.equal(document.getElementById('ag-ide-vscode-wrap').style.display, 'none');
+  assert.equal(windowObj.__agMobileBridge.setIdeMode('vscode'), 'vscode');
+  assert.equal(document.getElementById('ag-ide-vscode-wrap').style.display, 'flex');
+  assert.equal(document.getElementById('ag-ide-monaco-wrap').style.display, 'none');
   windowObj.__agMobileBridge.closeIde();
   assert.equal(windowObj.__agMobileBridge.isIdeOpen(), false);
   assert.equal(document.getElementById('ag-ide-pane').classList.contains('ag-ide-open'), false);

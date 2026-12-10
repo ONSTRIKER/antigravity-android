@@ -25,6 +25,7 @@ env/
 │   └── git.deb             # Предварительно подготовленный пакет Git для автономности
 ├── overlay/                # Наложение файлов поверх $PREFIX (etc, bin, lib)
 │   ├── bin/                # Системные скрипты и утилиты AGY
+│   │   ├── agy-code-server # Установщик и менеджер нативного Full VS Code (code-server + nodejs-24, aarch64/x86_64, авторемонт .pnpm .node)
 │   │   ├── agy-daemon      # Фоновый автономный диспетчер задач и планировщик (ConnectRPC + shell)
 │   │   ├── agy-fix-paths   # Утилита динамической нормализации шебангов ($PREFIX, /usr/bin/env, #!/bin/sh -> /system/bin/sh в плагинах)
 │   │   ├── agy-grant-all   # Утилита пакетной выдачи разрешений, AppOps и снятия Doze-ограничений через Shizuku (rish)

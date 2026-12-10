@@ -1,0 +1,728 @@
+#!/usr/bin/env python3
+"""
+agy-code-server - Native Full VS Code (code-server) lifecycle & installer for Antigravity Android (aarch64 & x86_64).
+
+Manages a loopback-only (127.0.0.1) native Android Bionic code-server instance
+embedded inside the Antigravity IDE split-pane:
+  - status [--port 18080] [--json]
+  - install [--force]
+  - start [--port 18080] [--folder <dir>] [--theme dark|light] [--json]
+  - stop [--port 18080] [--json]
+  - restart [--port 18080] [--folder <dir>] [--theme dark|light] [--json]
+  - repair-addons
+"""
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import shutil
+import signal
+import ssl
+import struct
+import subprocess
+import sys
+import time
+import urllib.parse
+import urllib.request
+
+DEFAULT_PORT = 18080
+RESERVED_PORTS = {45157, 45158, 45160, 45161, 45162, 45163}
+TUR_BASE = "https://tur.kcubeterm.com"
+ARCH_MAP = {"aarch64": "aarch64", "x86_64": "x86_64"}
+MACHINE_MAP = {"aarch64": 183, "x86_64": 62}
+TERMUX_DEPS = ["libandroid-spawn", "libsecret", "krb5", "ripgrep"]
+
+
+def resolve_paths():
+    script_dir = os.path.dirname(os.path.realpath(__file__))
+    prefix = os.environ.get("PREFIX") or os.path.normpath(os.path.join(script_dir, ".."))
+    home = os.environ.get("HOME") or os.path.dirname(prefix)
+    logs = os.path.join(home, "logs")
+    data_root = os.path.join(home, ".local", "share", "agy-code-server")
+    os.makedirs(logs, exist_ok=True)
+    os.makedirs(data_root, exist_ok=True)
+    return {
+        "prefix": prefix,
+        "home": home,
+        "logs": logs,
+        "data_root": data_root,
+        "user_data": os.path.join(data_root, "user-data"),
+        "extensions": os.path.join(data_root, "extensions"),
+        "state_file": os.path.join(logs, "code-server.state.json"),
+        "server_log": os.path.join(logs, "code-server.log"),
+        "install_status": os.path.join(logs, "code-server-install.json"),
+        "bin": os.path.join(prefix, "bin", "code-server"),
+        "node24": os.path.join(prefix, "opt", "nodejs-24", "bin", "node"),
+        "cs_root": os.path.join(prefix, "lib", "code-server"),
+        "cert": os.path.join(prefix, "etc", "tls", "cert.pem"),
+    }
+
+
+def validate_port(port):
+    if not isinstance(port, int) or port < 1024 or port > 65535 or port in RESERVED_PORTS:
+        raise ValueError(f"Invalid loopback port: {port}")
+    return port
+
+
+def read_json(path):
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return None
+
+
+def write_json_atomic(path, obj):
+    tmp = f"{path}.{os.getpid()}.tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(obj, f, indent=2)
+    os.replace(tmp, path)
+
+
+def is_pid_alive(pid):
+    if not pid or pid <= 1:
+        return False
+    try:
+        os.kill(pid, 0)
+        return True
+    except OSError:
+        return False
+
+
+def probe_healthz(port, timeout=1.5):
+    try:
+        req = urllib.request.Request(f"http://127.0.0.1:{port}/healthz")
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return resp.status == 200
+    except Exception:
+        return False
+
+
+def read_version(paths):
+    if not os.path.exists(paths["bin"]):
+        return None
+    pkg_json = os.path.join(paths["cs_root"], "package.json")
+    meta = read_json(pkg_json)
+    if meta and meta.get("version"):
+        return str(meta["version"])
+    try:
+        r = subprocess.run([paths["bin"], "--version"], capture_output=True, text=True, timeout=5)
+        if r.returncode == 0:
+            for line in r.stdout.splitlines():
+                line = line.strip()
+                if line and not line.startswith("["):
+                    return line
+    except Exception:
+        pass
+    return "installed"
+
+
+def measure_memory_kb(port):
+    total_kb = 0
+    pids = []
+    target = f"127.0.0.1:{port}"
+    try:
+        for entry in os.listdir("/proc"):
+            if not entry.isdigit():
+                continue
+            try:
+                cmd = open(f"/proc/{entry}/cmdline", "rb").read().decode("utf-8", "ignore")
+                if "code-server" in cmd and (target in cmd or "entry" in cmd or "extensionHost" in cmd or "bootstrap-fork" in cmd):
+                    pids.append(int(entry))
+                    for line in open(f"/proc/{entry}/status", "r", errors="ignore"):
+                        if line.startswith("VmRSS:"):
+                            parts = line.split()
+                            if len(parts) >= 2 and parts[1].isdigit():
+                                total_kb += int(parts[1])
+                            break
+            except Exception:
+                continue
+    except Exception:
+        pass
+    return total_kb, pids
+
+
+def build_url(port, folder=None):
+    base = f"http://127.0.0.1:{port}/"
+    if folder and os.path.isdir(folder):
+        return f"{base}?folder={urllib.parse.quote(folder, safe='/')}"
+    return base
+
+
+def get_status(paths, port=DEFAULT_PORT):
+    port = validate_port(port)
+    arch = ARCH_MAP.get(os.uname().machine, os.uname().machine)
+    installed = os.path.isfile(paths["bin"]) and os.path.isfile(paths["node24"])
+    version = read_version(paths) if installed else None
+
+    state = read_json(paths["state_file"]) or {}
+    saved_port = state.get("port")
+    if isinstance(saved_port, int) and saved_port != port and probe_healthz(saved_port, 0.8):
+        port = saved_port
+
+    running = probe_healthz(port, 1.0)
+    pid = state.get("pid") if is_pid_alive(state.get("pid")) else None
+    mem_kb, matched_pids = measure_memory_kb(port) if running else (0, [])
+    if running and not pid and matched_pids:
+        pid = matched_pids[0]
+
+    inst = read_json(paths["install_status"]) or {}
+    installing = bool(inst.get("installing")) and is_pid_alive(inst.get("pid"))
+    if inst.get("installing") and not installing:
+        inst["installing"] = False
+        inst.setdefault("error", "Installer exited unexpectedly")
+
+    folder = state.get("folder")
+    return {
+        "ok": True,
+        "installed": installed,
+        "version": version,
+        "arch": arch,
+        "running": running,
+        "pid": pid,
+        "port": port,
+        "url": build_url(port, folder) if running else None,
+        "folder": folder,
+        "memoryKb": mem_kb,
+        "installing": installing,
+        "installStage": inst.get("stage", ""),
+        "installPercent": inst.get("percent", 0),
+        "installError": inst.get("error", "") if not installed else "",
+    }
+
+
+def ensure_default_settings(paths, theme=None):
+    user_dir = os.path.join(paths["user_data"], "User")
+    os.makedirs(user_dir, exist_ok=True)
+    os.makedirs(paths["extensions"], exist_ok=True)
+    settings_path = os.path.join(user_dir, "settings.json")
+    bash_path = os.path.join(paths["prefix"], "bin", "bash")
+
+    if not os.path.exists(settings_path):
+        color_theme = "Default Light Modern" if theme == "light" else "Default Dark Modern"
+        defaults = {
+            "workbench.colorTheme": color_theme,
+            "workbench.startupEditor": "none",
+            "workbench.secondarySideBar.defaultVisibility": "hidden",
+            "chat.disableAIFeatures": True,
+            "terminal.integrated.defaultProfile.linux": "bash",
+            "terminal.integrated.profiles.linux": {
+                "bash": {"path": bash_path, "args": ["-l"]}
+            },
+            "security.workspace.trust.enabled": False,
+            "telemetry.telemetryLevel": "off",
+            "update.mode": "none",
+            "files.autoSave": "afterDelay",
+            "editor.minimap.enabled": False,
+            "editor.fontSize": 13,
+            "git.enableSmartCommit": True,
+        }
+        write_json_atomic(settings_path, defaults)
+
+
+def elf_machine(path):
+    try:
+        with open(path, "rb") as f:
+            hdr = f.read(20)
+            if hdr[:4] != b"\x7fELF":
+                return None
+            return struct.unpack("<H", hdr[18:20])[0]
+    except Exception:
+        return None
+
+
+def repair_native_addons(paths):
+    arch = ARCH_MAP.get(os.uname().machine)
+    want_machine = MACHINE_MAP.get(arch)
+    if not want_machine:
+        return 0
+    nm = os.path.join(paths["cs_root"], "lib", "vscode", "node_modules")
+    pnpm_dir = os.path.join(nm, ".pnpm")
+    if not os.path.isdir(pnpm_dir):
+        return 0
+
+    pnpm_good = {}
+    marker = f"{os.sep}node_modules{os.sep}"
+    for root, _, files in os.walk(pnpm_dir):
+        for fn in files:
+            if not fn.endswith(".node"):
+                continue
+            fp = os.path.join(root, fn)
+            if os.path.islink(fp):
+                continue
+            if elf_machine(fp) == want_machine:
+                idx = fp.rfind(marker)
+                if idx != -1:
+                    pnpm_good[fp[idx + len(marker):]] = fp
+
+    fixed = 0
+    for rel, src in sorted(pnpm_good.items()):
+        dst = os.path.join(nm, rel)
+        if os.path.exists(dst) and not os.path.islink(dst):
+            if elf_machine(dst) != want_machine:
+                shutil.copy2(src, dst)
+                fixed += 1
+                obj_dst = os.path.join(os.path.dirname(dst), "obj.target", os.path.basename(dst))
+                if os.path.exists(obj_dst) and elf_machine(obj_dst) != want_machine:
+                    shutil.copy2(src, obj_dst)
+    return fixed
+
+
+def rewrite_prefixes(paths):
+    prefix = paths["prefix"]
+    pat_str = re.compile(r"/data/(?:data|user/[0-9]+)/[^/]+/files/usr")
+    pat_bytes = re.compile(rb"/data/(?:data|user/[0-9]+)/[^/]+/files/usr")
+    prefix_bytes = prefix.encode("utf-8")
+
+    scan_paths = [
+        paths["bin"],
+        os.path.join(prefix, "opt", "nodejs-24"),
+        paths["cs_root"],
+        os.path.join(prefix, "share", "code-server"),
+    ]
+    links = 0
+    files = 0
+    for sp in scan_paths:
+        if os.path.islink(sp):
+            dst = os.readlink(sp)
+            ndst = pat_str.sub(prefix, dst)
+            if ndst != dst:
+                os.unlink(sp)
+                os.symlink(ndst, sp)
+                links += 1
+        elif os.path.isfile(sp):
+            data = open(sp, "rb").read()
+            if b"\x00" not in data[:8192] and pat_bytes.search(data):
+                open(sp, "wb").write(pat_bytes.sub(prefix_bytes, data))
+                files += 1
+        elif os.path.isdir(sp):
+            for root, dnames, fnames in os.walk(sp, followlinks=False):
+                for d in dnames:
+                    dp = os.path.join(root, d)
+                    if os.path.islink(dp):
+                        dst = os.readlink(dp)
+                        ndst = pat_str.sub(prefix, dst)
+                        if ndst != dst:
+                            os.unlink(dp)
+                            os.symlink(ndst, dp)
+                            links += 1
+                for fn in fnames:
+                    fp = os.path.join(root, fn)
+                    if os.path.islink(fp):
+                        dst = os.readlink(fp)
+                        ndst = pat_str.sub(prefix, dst)
+                        if ndst != dst:
+                            os.unlink(fp)
+                            os.symlink(ndst, fp)
+                            links += 1
+                        continue
+                    try:
+                        st = os.stat(fp)
+                        if st.st_size == 0 or st.st_size > 2 * 1024 * 1024:
+                            continue
+                        with open(fp, "rb") as rf:
+                            head = rf.read(4096)
+                            if b"\x00" in head:
+                                continue
+                            body = head + rf.read()
+                        if pat_bytes.search(body):
+                            with open(fp, "wb") as wf:
+                                wf.write(pat_bytes.sub(prefix_bytes, body))
+                            files += 1
+                    except Exception:
+                        pass
+    return links, files
+
+
+def set_install_progress(paths, installing, stage, percent, error=""):
+    write_json_atomic(
+        paths["install_status"],
+        {
+            "installing": installing,
+            "pid": os.getpid() if installing else None,
+            "stage": stage,
+            "percent": percent,
+            "error": error,
+            "updatedAt": int(time.time()),
+        },
+    )
+
+
+def extract_deb(deb_path, prefix, cache_dir):
+    with open(deb_path, "rb") as f:
+        if f.read(8) != b"!<arch>\n":
+            raise RuntimeError(f"Invalid .deb archive: {deb_path}")
+        data_member = None
+        data_offset = 0
+        data_size = 0
+        while True:
+            hdr = f.read(60)
+            if len(hdr) < 60:
+                break
+            mname = hdr[:16].decode("ascii", "ignore").strip().rstrip("/")
+            msize = int(hdr[48:58].decode("ascii", "ignore").strip())
+            pos = f.tell()
+            if mname.startswith("data.tar."):
+                data_member = mname
+                data_offset = pos
+                data_size = msize
+                break
+            f.seek(pos + msize + (msize % 2))
+        if not data_member:
+            raise RuntimeError(f"Missing data.tar.* in {deb_path}")
+        f.seek(data_offset)
+        raw_tar = os.path.join(cache_dir, data_member)
+        with open(raw_tar, "wb") as out:
+            rem = data_size
+            while rem > 0:
+                chunk = f.read(min(1 << 20, rem))
+                if not chunk:
+                    break
+                out.write(chunk)
+                rem -= len(chunk)
+
+    decomp_map = {
+        ".xz": ["xz", "-dc"],
+        ".gz": ["gzip", "-dc"],
+        ".zst": ["zstd", "-dc"],
+        ".bz2": ["bzip2", "-dc"],
+    }
+    ext = os.path.splitext(data_member)[1]
+    if ext not in decomp_map:
+        os.remove(raw_tar)
+        raise RuntimeError(f"Unsupported tar compression: {data_member}")
+
+    p1 = subprocess.Popen(decomp_map[ext] + [raw_tar], stdout=subprocess.PIPE)
+    p2 = subprocess.Popen(
+        ["tar", "-x", "--strip-components=6", "-C", prefix],
+        stdin=p1.stdout,
+        stderr=subprocess.PIPE,
+    )
+    p1.stdout.close()
+    _, err = p2.communicate()
+    p1.wait()
+    try:
+        os.remove(raw_tar)
+    except OSError:
+        pass
+    if p1.returncode != 0 or p2.returncode != 0:
+        raise RuntimeError(f"tar extract failed: {err.decode('utf-8', 'ignore')[:300]}")
+
+
+def cmd_install(paths, force=False):
+    arch = ARCH_MAP.get(os.uname().machine)
+    if not arch:
+        raise RuntimeError(f"Unsupported architecture: {os.uname().machine}")
+
+    if not force and os.path.isfile(paths["bin"]) and os.path.isfile(paths["node24"]):
+        repair_native_addons(paths)
+        ensure_default_settings(paths)
+        set_install_progress(paths, False, "Already installed", 100, "")
+        return {"ok": True, "installed": True, "version": read_version(paths), "alreadyInstalled": True}
+
+    set_install_progress(paths, True, "Checking system runtime dependencies...", 5)
+    cache_dir = os.path.join(paths["prefix"], "tmp", "tur-code-server")
+    os.makedirs(cache_dir, exist_ok=True)
+    try:
+        pkg_bin = os.path.join(paths["prefix"], "bin", "pkg")
+        if os.path.isfile(pkg_bin):
+            inst_out = subprocess.run([pkg_bin, "installed"], capture_output=True, text=True).stdout
+            installed_pkgs = {l.split()[0] for l in inst_out.splitlines() if l.strip()}
+            missing = [d for d in TERMUX_DEPS if d not in installed_pkgs]
+            if missing:
+                set_install_progress(paths, True, f"Installing dependencies ({', '.join(missing)})...", 12)
+                idx_dir = os.path.join(paths["prefix"], "var", "lib", "pkg", "index")
+                if not os.path.isdir(idx_dir) or not os.listdir(idx_dir):
+                    subprocess.run([pkg_bin, "update"], check=True)
+                subprocess.run([pkg_bin, "install"] + missing, check=True)
+
+        ctx = ssl.create_default_context(
+            cafile=paths["cert"] if os.path.isfile(paths["cert"]) else None
+        )
+        set_install_progress(paths, True, f"Fetching TUR package index ({arch})...", 20)
+        idx_url = f"{TUR_BASE}/dists/tur-packages/tur/binary-{arch}/Packages"
+        idx_text = urllib.request.urlopen(
+            urllib.request.Request(idx_url, headers={"User-Agent": "agy-code-server/1.0"}),
+            context=ctx,
+            timeout=30,
+        ).read().decode("utf-8", "ignore")
+
+        meta = {}
+        for stanza in idx_text.split("\n\n"):
+            fields = {}
+            for line in stanza.splitlines():
+                if ": " in line:
+                    k, v = line.split(": ", 1)
+                    fields[k] = v.strip()
+            if fields.get("Package") in ("nodejs-24", "code-server"):
+                meta[fields["Package"]] = fields
+
+        for name in ("nodejs-24", "code-server"):
+            if name not in meta:
+                raise RuntimeError(f"Package {name} not found in TUR {arch} index")
+
+        def download_pkg(name, start_pct, end_pct):
+            info = meta[name]
+            url = f"{TUR_BASE}/{info['Filename']}"
+            expected_sha = info["SHA256"].lower()
+            total_size = int(info.get("Size", "0") or "0")
+            dest = os.path.join(cache_dir, os.path.basename(info["Filename"]))
+            h = hashlib.sha256()
+            downloaded = 0
+            last_pct = start_pct
+            set_install_progress(
+                paths, True, f"Downloading {name} {info['Version']} ({total_size // 1048576} MB)...", start_pct
+            )
+            with urllib.request.urlopen(
+                urllib.request.Request(url, headers={"User-Agent": "agy-code-server/1.0"}),
+                context=ctx,
+                timeout=300,
+            ) as resp, open(dest, "wb") as out:
+                while True:
+                    chunk = resp.read(512 * 1024)
+                    if not chunk:
+                        break
+                    out.write(chunk)
+                    h.update(chunk)
+                    downloaded += len(chunk)
+                    if total_size > 0:
+                        pct = start_pct + int((end_pct - start_pct) * min(1.0, downloaded / total_size))
+                        if pct >= last_pct + 2:
+                            last_pct = pct
+                            set_install_progress(
+                                paths,
+                                True,
+                                f"Downloading {name} ({downloaded // 1048576}/{total_size // 1048576} MB)...",
+                                pct,
+                            )
+            actual = h.hexdigest().lower()
+            if actual != expected_sha:
+                os.remove(dest)
+                raise RuntimeError(f"SHA256 verification failed for {name}")
+            return dest
+
+        node_deb = download_pkg("nodejs-24", 22, 35)
+        set_install_progress(paths, True, "Extracting Node.js 24 runtime...", 38)
+        extract_deb(node_deb, paths["prefix"], cache_dir)
+        os.remove(node_deb)
+
+        cs_deb = download_pkg("code-server", 42, 78)
+        set_install_progress(paths, True, "Extracting VS Code (code-server)...", 82)
+        extract_deb(cs_deb, paths["prefix"], cache_dir)
+        os.remove(cs_deb)
+
+        set_install_progress(paths, True, "Configuring Android paths & native addons...", 92)
+        rewrite_prefixes(paths)
+        fixed = repair_native_addons(paths)
+        ensure_default_settings(paths)
+
+        version = read_version(paths)
+        set_install_progress(paths, False, f"Ready ({version})", 100, "")
+        return {"ok": True, "installed": True, "version": version, "repairedAddons": fixed}
+    except Exception as e:
+        set_install_progress(paths, False, "Install failed", 0, str(e))
+        raise
+    finally:
+        shutil.rmtree(cache_dir, ignore_errors=True)
+
+
+def cmd_start(paths, port=DEFAULT_PORT, folder=None, theme=None):
+    port = validate_port(port)
+    if not os.path.isfile(paths["bin"]) or not os.path.isfile(paths["node24"]):
+        return {"ok": False, "installed": False, "running": False, "error": "code-server is not installed"}
+
+    if folder:
+        folder = os.path.realpath(folder)
+        if not os.path.isdir(folder):
+            folder = None
+
+    # Reuse live server if already healthy on this loopback port
+    if probe_healthz(port, 1.0):
+        st = get_status(paths, port)
+        st["alreadyRunning"] = True
+        st["url"] = build_url(port, folder or st.get("folder"))
+        return st
+
+    ensure_default_settings(paths, theme=theme)
+    repair_native_addons(paths)
+
+    env = os.environ.copy()
+    env["HOME"] = paths["home"]
+    env["PREFIX"] = paths["prefix"]
+    env["PATH"] = f"{paths['prefix']}/bin:/system/bin"
+    env["LD_LIBRARY_PATH"] = f"{paths['prefix']}/lib"
+    env["SHELL"] = os.path.join(paths["prefix"], "bin", "bash")
+    env["TERM"] = "xterm-256color"
+    env["GIT_CONFIG_NOSYSTEM"] = "1"
+    env["GODEBUG"] = "netdns=cgo"
+    if os.path.isfile(paths["cert"]):
+        env["SSL_CERT_FILE"] = paths["cert"]
+        env["CURL_CA_BUNDLE"] = paths["cert"]
+    env["TESSDATA_PREFIX"] = os.path.join(paths["prefix"], "share", "tessdata")
+
+    cmd = [
+        paths["bin"],
+        "--bind-addr", f"127.0.0.1:{port}",
+        "--auth", "none",
+        "--disable-telemetry",
+        "--disable-update-check",
+        "--disable-workspace-trust",
+        "--disable-getting-started-override",
+        "--user-data-dir", paths["user_data"],
+        "--extensions-dir", paths["extensions"],
+    ]
+    if folder:
+        cmd.append(folder)
+
+    log_fp = open(paths["server_log"], "ab")
+    try:
+        proc = subprocess.Popen(
+            cmd,
+            env=env,
+            stdin=subprocess.DEVNULL,
+            stdout=log_fp,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+            close_fds=True,
+        )
+    finally:
+        log_fp.close()
+
+    write_json_atomic(
+        paths["state_file"],
+        {
+            "pid": proc.pid,
+            "port": port,
+            "folder": folder,
+            "startedAt": int(time.time()),
+        },
+    )
+
+    deadline = time.time() + 25.0
+    while time.time() < deadline:
+        if probe_healthz(port, 0.8):
+            st = get_status(paths, port)
+            st["url"] = build_url(port, folder)
+            return st
+        if proc.poll() is not None:
+            tail = ""
+            try:
+                tail = open(paths["server_log"], "r", errors="ignore").read()[-500:]
+            except Exception:
+                pass
+            return {"ok": False, "installed": True, "running": False, "error": f"code-server exited ({proc.returncode}): {tail}"}
+        time.sleep(0.35)
+
+    return {"ok": False, "installed": True, "running": False, "error": "Timed out waiting for code-server healthz"}
+
+
+def cmd_stop(paths, port=DEFAULT_PORT):
+    port = validate_port(port)
+    state = read_json(paths["state_file"]) or {}
+    saved_pid = state.get("pid")
+    saved_port = state.get("port") if isinstance(state.get("port"), int) else port
+
+    killed = []
+    if is_pid_alive(saved_pid):
+        try:
+            os.killpg(os.getpgid(saved_pid), signal.SIGTERM)
+            killed.append(saved_pid)
+        except Exception:
+            try:
+                os.kill(saved_pid, signal.SIGTERM)
+                killed.append(saved_pid)
+            except Exception:
+                pass
+
+    _, matched = measure_memory_kb(saved_port)
+    for p in matched:
+        if p != os.getpid() and p not in killed:
+            try:
+                os.kill(p, signal.SIGTERM)
+                killed.append(p)
+            except Exception:
+                pass
+
+    deadline = time.time() + 5.0
+    while time.time() < deadline and probe_healthz(saved_port, 0.4):
+        time.sleep(0.25)
+
+    if probe_healthz(saved_port, 0.4):
+        for p in killed:
+            try:
+                os.kill(p, signal.SIGKILL)
+            except Exception:
+                pass
+
+    try:
+        os.remove(paths["state_file"])
+    except OSError:
+        pass
+
+    return {"ok": True, "running": probe_healthz(saved_port, 0.4), "stoppedPids": killed}
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Antigravity Full VS Code (code-server) Manager")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    p_st = sub.add_parser("status")
+    p_st.add_argument("--port", type=int, default=DEFAULT_PORT)
+    p_st.add_argument("--json", action="store_true")
+
+    p_in = sub.add_parser("install")
+    p_in.add_argument("--force", action="store_true")
+    p_in.add_argument("--json", action="store_true")
+
+    p_start = sub.add_parser("start")
+    p_start.add_argument("--port", type=int, default=DEFAULT_PORT)
+    p_start.add_argument("--folder", default=None)
+    p_start.add_argument("--theme", choices=["dark", "light"], default=None)
+    p_start.add_argument("--json", action="store_true")
+
+    p_stop = sub.add_parser("stop")
+    p_stop.add_argument("--port", type=int, default=DEFAULT_PORT)
+    p_stop.add_argument("--json", action="store_true")
+
+    p_rst = sub.add_parser("restart")
+    p_rst.add_argument("--port", type=int, default=DEFAULT_PORT)
+    p_rst.add_argument("--folder", default=None)
+    p_rst.add_argument("--theme", choices=["dark", "light"], default=None)
+    p_rst.add_argument("--json", action="store_true")
+
+    sub.add_parser("repair-addons")
+
+    args = parser.parse_args()
+    paths = resolve_paths()
+
+    try:
+        if args.cmd == "status":
+            res = get_status(paths, args.port)
+        elif args.cmd == "install":
+            res = cmd_install(paths, force=args.force)
+        elif args.cmd == "start":
+            res = cmd_start(paths, port=args.port, folder=args.folder, theme=args.theme)
+        elif args.cmd == "stop":
+            res = cmd_stop(paths, port=args.port)
+        elif args.cmd == "restart":
+            cmd_stop(paths, port=args.port)
+            res = cmd_start(paths, port=args.port, folder=args.folder, theme=args.theme)
+        elif args.cmd == "repair-addons":
+            n = repair_native_addons(paths)
+            res = {"ok": True, "repairedAddons": n}
+        else:
+            res = {"ok": False, "error": f"Unknown command: {args.cmd}"}
+    except Exception as e:
+        res = {"ok": False, "error": str(e)}
+        print(json.dumps(res))
+        sys.exit(1)
+
+    print(json.dumps(res))
+    if not res.get("ok", False):
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

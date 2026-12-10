@@ -254,10 +254,10 @@ function buildAndroidToolsCard(onActionDone) {
   ideText.className = 'ag-mb-row-label';
   var ideTitle = doc.createElement('span');
   ideTitle.className = 'ag-mb-row-title';
-  ideTitle.textContent = 'Antigravity IDE (Monaco)';
+  ideTitle.textContent = 'Antigravity IDE (VS Code / Monaco)';
   var ideSub = doc.createElement('span');
   ideSub.className = 'ag-mb-row-sub';
-  ideSub.textContent = 'Embedded code editor, file tree, search & Git diff (Ctrl+Shift+E)';
+  ideSub.textContent = 'Full VS Code (code-server) + offline Monaco split-pane (Ctrl+Shift+E)';
   ideText.appendChild(ideTitle);
   ideText.appendChild(ideSub);
 

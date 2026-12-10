@@ -67,7 +67,7 @@ web/
 ├── antigravity-icon.png          # Иконка приложения
 ├── google_signin.svg             # Векторный ассет кнопки входа
 ├── symbols-icons/                # Локальный кэш иконок Material Symbols
-├── ide/                          # Встроенная Antigravity IDE (офлайн Monaco Editor 0.52.2, File Explorer, Search, Git Diff, Problems)
+├── ide/                          # Встроенная Dual-Mode Antigravity IDE (офлайн Monaco Editor 0.52.2; хост ide_panel.js переключает Full VS Code code-server <-> Monaco)
 │   ├── index.html                # Оболочка встроенного редактора (работает same-origin через LocalAssetServer)
 │   ├── ide.css                   # Темная/светлая тема IDE и адаптивный layout для Fold / 15" OLED
 │   ├── ide.js                    # Клиент Monaco + dual-mode транспорт (AndroidBridge.ideInvoke / HTTP /ide/api) + Ask Agent
