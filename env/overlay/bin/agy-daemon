@@ -299,6 +299,7 @@ def cmd_task_add(args):
         "name": args.name or task_id,
         "command": args.command or "",
         "prompt": args.prompt or "",
+        "model": getattr(args, "model", "") or "",
         "project": args.project or "",
         "conversation_id": args.conversation_id or os.environ.get("AGY_CONVERSATION_ID", ""),
         "wake_app": args.wake_app or False,
@@ -497,6 +498,7 @@ def main():
     p_add.add_argument("--name", help="Task name")
     p_add.add_argument("--command", help="Shell command to execute")
     p_add.add_argument("--prompt", help="AI prompt to execute when triggered")
+    p_add.add_argument("--model", default="", help="Optional model label or enum ID (defaults to language_server default)")
     p_add.add_argument("--project", help="Workspace project directory path")
     p_add.add_argument("--conversation-id", help="Conversation ID context")
     p_add.add_argument("--delay", help="Execute after duration, e.g. 4h, 30m, 60s")
@@ -526,6 +528,7 @@ def main():
     p_dispatch = subparsers.add_parser("dispatch-prompt", help="Immediately dispatch an event-driven AI prompt via ConnectRPC")
     p_dispatch.add_argument("--name", default="Proactive Event", help="Event label")
     p_dispatch.add_argument("--prompt", required=True, help="Prompt text to send to language_server")
+    p_dispatch.add_argument("--model", default="", help="Optional model label or enum ID (defaults to language_server default)")
     p_dispatch.add_argument("--project", default="", help="Optional workspace path")
     p_dispatch.add_argument("--conversation-id", default="", help="Optional existing cascade ID")
     p_dispatch.add_argument("--json", action="store_true", help="Output as JSON")
@@ -538,6 +541,7 @@ def main():
     pt_add.add_argument("--name", help="Task name")
     pt_add.add_argument("--command", help="Shell command to execute")
     pt_add.add_argument("--prompt", help="AI prompt to execute when triggered")
+    pt_add.add_argument("--model", default="", help="Optional model label or enum ID (defaults to language_server default)")
     pt_add.add_argument("--project", help="Workspace project directory path")
     pt_add.add_argument("--conversation-id", help="Conversation ID context")
     pt_add.add_argument("--delay", help="Execute after duration, e.g. 4h, 30m, 60s")
@@ -585,6 +589,9 @@ def main():
     pt_logs.add_argument("id", help="Task ID or name")
 
     args = parser.parse_args()
+    if getattr(args, "json", False):
+        # Keep stdout strictly machine-readable JSON while still writing to daemon.log.
+        set_daemonized(True)
 
     if args.subcommand == "start":
         cmd_start(args)
@@ -611,6 +618,7 @@ def main():
                 project=args.project or "",
                 conversation_id=args.conversation_id or "",
                 timeout_sec=60,
+                model=getattr(args, "model", "") or "",
             )
             log(f"Dispatched proactive prompt [{args.name}] -> cascade {cid}")
             if getattr(args, "json", False):
