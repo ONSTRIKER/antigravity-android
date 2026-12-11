@@ -44,6 +44,7 @@ STOP_EVENT = threading.Event()
 # ConnectRPC service constants matching bundled Antigravity v2.34.0+ language_server
 LANGUAGE_SERVER_SERVICE = "exa.language_server_pb.LanguageServerService"
 CORTEX_TRAJECTORY_SOURCE_CASCADE_CLIENT = 1
+DEFAULT_MODEL_ENV = "AGY_DAEMON_MODEL"
 LOOPBACK_HOSTS = frozenset(("127.0.0.1", "localhost", "::1"))
 
 # Global pool for executing tasks without blocking the main scheduler
@@ -238,6 +239,11 @@ def _connect_rpc_call(base_url, method, payload, csrf_token="", timeout=30):
             detail = e.read().decode("utf-8", errors="replace").strip()[:300]
         except Exception:
             pass
+        finally:
+            try:
+                e.close()
+            except Exception:
+                pass
         raise RuntimeError(f"ConnectRPC {method} HTTP {e.code}: {detail or e.reason}") from e
     except urllib.error.URLError as e:
         raise RuntimeError(f"ConnectRPC {method} connection error: {e.reason}") from e
@@ -254,11 +260,130 @@ def _project_to_uri(project):
         return f"file://{project}"
 
 
-def execute_ai_prompt(prompt, project="", conversation_id="", timeout_sec=60, state_path=None):
+def _extract_model_pair(model_or_alias):
+    """Extract (plan_model, model_or_alias_dict) from a proto3 JSON ModelOrAlias dict."""
+    if not isinstance(model_or_alias, dict):
+        return None, None
+    model_id = str(model_or_alias.get("model") or "").strip()
+    if model_id:
+        return model_id, {"model": model_id}
+    alias_id = str(model_or_alias.get("alias") or "").strip()
+    if alias_id:
+        return "", {"alias": alias_id}
+    return None, None
+
+
+def _config_has_quota(cfg):
+    """Return False only when quotaInfo explicitly reports 0 remaining fraction."""
+    if not isinstance(cfg, dict):
+        return True
+    quota = cfg.get("quotaInfo")
+    if not isinstance(quota, dict) or "remainingFraction" not in quota:
+        return True
+    try:
+        return float(quota["remainingFraction"]) > 0.0
+    except (TypeError, ValueError):
+        return True
+
+
+def resolve_model_config(base_url, csrf_token="", model="", timeout=15):
+    """Resolve (plan_model, model_or_alias) for SendUserCascadeMessage.
+
+    Queries GetCascadeModelConfigData from language_server so automated prompt
+    dispatches always supply a valid planModel (required by language_server
+    v2.36.0+), honoring an explicit model enum/label or AGY_DAEMON_MODEL when
+    provided and falling back cleanly on servers without the endpoint.
+    """
+    requested = str(model or os.environ.get(DEFAULT_MODEL_ENV) or "").strip()
+
+    # Fast-path concrete proto enum names (e.g. MODEL_PLACEHOLDER_M532).
+    if requested.startswith("MODEL_") and not requested.startswith("MODEL_ALIAS_"):
+        return requested, {"model": requested}
+
+    try:
+        data = _connect_rpc_call(
+            base_url,
+            "GetCascadeModelConfigData",
+            {},
+            csrf_token=csrf_token,
+            timeout=max(3, min(int(timeout or 15), 30)),
+        )
+    except Exception:
+        if requested.startswith("MODEL_ALIAS_"):
+            return "", {"alias": requested}
+        return None, None
+
+    if not isinstance(data, dict):
+        return (("", {"alias": requested}) if requested.startswith("MODEL_ALIAS_") else (None, None))
+
+    configs = data.get("clientModelConfigs") or []
+    if not isinstance(configs, list):
+        configs = []
+
+    quota_by_model = {}
+    for cfg in configs:
+        pm, _ = _extract_model_pair((cfg or {}).get("modelOrAlias"))
+        if pm:
+            quota_by_model[pm] = _config_has_quota(cfg)
+
+    # 1. Explicit model label, alias, or substring match (e.g. "Gemini 4 Neon (High)", "carbon", "flash").
+    if requested:
+        req_low = requested.lower()
+        # Exact label or exact model/alias match
+        for cfg in configs:
+            if not isinstance(cfg, dict):
+                continue
+            label = str(cfg.get("label") or "").strip().lower()
+            pm, moa = _extract_model_pair(cfg.get("modelOrAlias"))
+            if not moa:
+                continue
+            moa_val = str(moa.get("model") or moa.get("alias") or "").lower()
+            if req_low in (label, moa_val):
+                return pm, moa
+
+        # Substring match on label (preferring models with remaining quota)
+        sub_matches = []
+        for cfg in configs:
+            if not isinstance(cfg, dict):
+                continue
+            label = str(cfg.get("label") or "").strip().lower()
+            pm, moa = _extract_model_pair(cfg.get("modelOrAlias"))
+            if moa and req_low in label:
+                sub_matches.append((_config_has_quota(cfg), bool(pm), pm, moa))
+        if sub_matches:
+            sub_matches.sort(key=lambda item: (item[0], item[1]), reverse=True)
+            return sub_matches[0][2], sub_matches[0][3]
+
+        if requested.startswith("MODEL_ALIAS_"):
+            return "", {"alias": requested}
+
+    # 2. Server-recommended defaultOverrideModelConfig (when it still has quota).
+    default_override = data.get("defaultOverrideModelConfig") or {}
+    def_pm, def_moa = _extract_model_pair(default_override.get("modelOrAlias"))
+    if def_moa and (not def_pm or quota_by_model.get(def_pm, True)):
+        return def_pm, def_moa
+
+    # 3. First available client model with remaining quota (prefer concrete planModel).
+    candidates = []
+    for cfg in configs:
+        if not isinstance(cfg, dict):
+            continue
+        pm, moa = _extract_model_pair(cfg.get("modelOrAlias"))
+        if moa:
+            candidates.append((_config_has_quota(cfg), bool(pm), pm, moa))
+    if candidates:
+        candidates.sort(key=lambda item: (item[0], item[1]), reverse=True)
+        return candidates[0][2], candidates[0][3]
+
+    return def_pm, def_moa
+
+
+def execute_ai_prompt(prompt, project="", conversation_id="", timeout_sec=60, state_path=None, model=""):
     """Dispatch an AI prompt directly to language_server via ConnectRPC.
 
     Uses StartCascade (when no conversation_id is supplied) followed by
-    SendUserCascadeMessage on exa.language_server_pb.LanguageServerService.
+    SendUserCascadeMessage on exa.language_server_pb.LanguageServerService,
+    automatically resolving a valid planModel via GetCascadeModelConfigData.
     """
     base_url, csrf_token, _ = load_core_state(state_path=state_path)
     if not base_url:
@@ -266,6 +391,12 @@ def execute_ai_prompt(prompt, project="", conversation_id="", timeout_sec=60, st
 
     rpc_timeout = max(5, min(int(timeout_sec or 60), 120))
     cascade_id = str(conversation_id or "").strip()
+    plan_model, model_or_alias = resolve_model_config(
+        base_url,
+        csrf_token=csrf_token,
+        model=model,
+        timeout=min(rpc_timeout, 15),
+    )
 
     if not cascade_id:
         start_payload = {
@@ -273,6 +404,8 @@ def execute_ai_prompt(prompt, project="", conversation_id="", timeout_sec=60, st
         }
         if project:
             start_payload["workspaceUris"] = [_project_to_uri(project)]
+        if plan_model:
+            start_payload["requestedModel"] = plan_model
         start_resp = _connect_rpc_call(
             base_url,
             "StartCascade",
@@ -288,6 +421,15 @@ def execute_ai_prompt(prompt, project="", conversation_id="", timeout_sec=60, st
         "cascadeId": cascade_id,
         "items": [{"text": str(prompt)}],
     }
+    planner_config = {}
+    if plan_model:
+        planner_config["planModel"] = plan_model
+    if model_or_alias:
+        planner_config["requestedModel"] = model_or_alias
+    if planner_config:
+        send_payload["cascadeConfig"] = {
+            "plannerConfig": planner_config,
+        }
     _connect_rpc_call(
         base_url,
         "SendUserCascadeMessage",
@@ -352,6 +494,7 @@ def _run_task_worker(task):
                 project=project or "",
                 conversation_id=convo_id or "",
                 timeout_sec=task.get("timeout_sec", 60),
+                model=task.get("model", ""),
             )
             success = True
             output = f"Dispatched AI prompt to cascade {dispatched_cascade_id}"

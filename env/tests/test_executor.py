@@ -32,6 +32,28 @@ class _MockConnectRpcHandler(BaseHTTPRequestHandler):
     recorded_requests = []
     start_cascade_id = "cascade-test-999"
     fail_mode = False
+    model_config_response = {
+        "defaultOverrideModelConfig": {
+            "modelOrAlias": {"model": "MODEL_PLACEHOLDER_M532"},
+        },
+        "clientModelConfigs": [
+            {
+                "label": "Gemini 4 Neon (High)",
+                "modelOrAlias": {"model": "MODEL_PLACEHOLDER_M532"},
+                "quotaInfo": {"remainingFraction": 0.8},
+            },
+            {
+                "label": "Gemini 4 Neon (XHigh)",
+                "modelOrAlias": {"model": "MODEL_PLACEHOLDER_M535"},
+                "quotaInfo": {"remainingFraction": 0.8},
+            },
+            {
+                "label": "Gemini 4 Carbon (Medium)",
+                "modelOrAlias": {"model": "MODEL_PLACEHOLDER_M437"},
+                "quotaInfo": {"remainingFraction": 1.0},
+            },
+        ],
+    }
 
     def do_POST(self):
         length = int(self.headers.get("Content-Length", "0"))
@@ -58,7 +80,13 @@ class _MockConnectRpcHandler(BaseHTTPRequestHandler):
             self.wfile.write(resp)
             return
 
-        if self.path.endswith("/StartCascade"):
+        if self.path.endswith("/GetCascadeModelConfigData"):
+            if self.__class__.model_config_response is None:
+                self.send_response(404)
+                self.end_headers()
+                return
+            payload = self.__class__.model_config_response
+        elif self.path.endswith("/StartCascade"):
             payload = {"cascadeId": self.__class__.start_cascade_id}
         elif self.path.endswith("/SendUserCascadeMessage"):
             payload = {}
@@ -110,6 +138,28 @@ class TestDaemonExecutor(unittest.TestCase):
 
         _MockConnectRpcHandler.recorded_requests = []
         _MockConnectRpcHandler.fail_mode = False
+        _MockConnectRpcHandler.model_config_response = {
+            "defaultOverrideModelConfig": {
+                "modelOrAlias": {"model": "MODEL_PLACEHOLDER_M532"},
+            },
+            "clientModelConfigs": [
+                {
+                    "label": "Gemini 4 Neon (High)",
+                    "modelOrAlias": {"model": "MODEL_PLACEHOLDER_M532"},
+                    "quotaInfo": {"remainingFraction": 0.8},
+                },
+                {
+                    "label": "Gemini 4 Neon (XHigh)",
+                    "modelOrAlias": {"model": "MODEL_PLACEHOLDER_M535"},
+                    "quotaInfo": {"remainingFraction": 0.8},
+                },
+                {
+                    "label": "Gemini 4 Carbon (Medium)",
+                    "modelOrAlias": {"model": "MODEL_PLACEHOLDER_M437"},
+                    "quotaInfo": {"remainingFraction": 1.0},
+                },
+            ],
+        }
         self.server = HTTPServer(("127.0.0.1", 0), _MockConnectRpcHandler)
         self.port = self.server.server_address[1]
         self.server_thread = threading.Thread(target=self.server.serve_forever, daemon=True)
@@ -171,25 +221,33 @@ class TestDaemonExecutor(unittest.TestCase):
             executor._run_task_worker(task)
 
         reqs = _MockConnectRpcHandler.recorded_requests
-        self.assertEqual(len(reqs), 2)
+        self.assertEqual(len(reqs), 3)
 
-        # 1. StartCascade
-        self.assertEqual(reqs[0]["path"], "/exa.language_server_pb.LanguageServerService/StartCascade")
+        # 1. GetCascadeModelConfigData
+        self.assertEqual(reqs[0]["path"], "/exa.language_server_pb.LanguageServerService/GetCascadeModelConfigData")
         self.assertEqual(reqs[0]["csrf"], "csrf-xyz-123")
-        self.assertEqual(reqs[0]["connect_version"], "1")
-        self.assertEqual(reqs[0]["body"].get("source"), 1)
-        uris = reqs[0]["body"].get("workspaceUris", [])
+
+        # 2. StartCascade
+        self.assertEqual(reqs[1]["path"], "/exa.language_server_pb.LanguageServerService/StartCascade")
+        self.assertEqual(reqs[1]["csrf"], "csrf-xyz-123")
+        self.assertEqual(reqs[1]["connect_version"], "1")
+        self.assertEqual(reqs[1]["body"].get("source"), 1)
+        self.assertEqual(reqs[1]["body"].get("requestedModel"), "MODEL_PLACEHOLDER_M532")
+        uris = reqs[1]["body"].get("workspaceUris", [])
         self.assertEqual(len(uris), 1)
         self.assertTrue(uris[0].startswith("file://"))
 
-        # 2. SendUserCascadeMessage
-        self.assertEqual(reqs[1]["path"], "/exa.language_server_pb.LanguageServerService/SendUserCascadeMessage")
-        self.assertEqual(reqs[1]["csrf"], "csrf-xyz-123")
-        self.assertEqual(reqs[1]["body"].get("cascadeId"), "cascade-test-999")
+        # 3. SendUserCascadeMessage (must include resolved planModel + requestedModel)
+        self.assertEqual(reqs[2]["path"], "/exa.language_server_pb.LanguageServerService/SendUserCascadeMessage")
+        self.assertEqual(reqs[2]["csrf"], "csrf-xyz-123")
+        self.assertEqual(reqs[2]["body"].get("cascadeId"), "cascade-test-999")
         self.assertEqual(
-            reqs[1]["body"].get("items"),
+            reqs[2]["body"].get("items"),
             [{"text": "Check 'single' and \"double\" quotes + `backticks`"}],
         )
+        planner_cfg = reqs[2]["body"].get("cascadeConfig", {}).get("plannerConfig", {})
+        self.assertEqual(planner_cfg.get("planModel"), "MODEL_PLACEHOLDER_M532")
+        self.assertEqual(planner_cfg.get("requestedModel"), {"model": "MODEL_PLACEHOLDER_M532"})
 
         # Verify persisted task state
         saved = executor.load_tasks()
@@ -212,10 +270,64 @@ class TestDaemonExecutor(unittest.TestCase):
             executor._run_task_worker(task)
 
         reqs = _MockConnectRpcHandler.recorded_requests
-        self.assertEqual(len(reqs), 1)
-        self.assertEqual(reqs[0]["path"], "/exa.language_server_pb.LanguageServerService/SendUserCascadeMessage")
-        self.assertEqual(reqs[0]["body"]["cascadeId"], "existing-cascade-42")
-        self.assertEqual(reqs[0]["body"]["items"], [{"text": "Continue analysis"}])
+        self.assertEqual(len(reqs), 2)
+        self.assertEqual(reqs[0]["path"], "/exa.language_server_pb.LanguageServerService/GetCascadeModelConfigData")
+        self.assertEqual(reqs[1]["path"], "/exa.language_server_pb.LanguageServerService/SendUserCascadeMessage")
+        self.assertEqual(reqs[1]["body"]["cascadeId"], "existing-cascade-42")
+        self.assertEqual(reqs[1]["body"]["items"], [{"text": "Continue analysis"}])
+        self.assertEqual(
+            reqs[1]["body"]["cascadeConfig"]["plannerConfig"]["planModel"],
+            "MODEL_PLACEHOLDER_M532",
+        )
+
+    def test_connectrpc_explicit_model_label_and_enum(self):
+        self._write_core_state(ready=True, csrf="csrf-model")
+        # 1. Explicit label substring match ("carbon")
+        cid = executor.execute_ai_prompt(prompt="Hello", model="carbon")
+        self.assertEqual(cid, "cascade-test-999")
+        send_req = [r for r in _MockConnectRpcHandler.recorded_requests if r["path"].endswith("/SendUserCascadeMessage")][-1]
+        self.assertEqual(send_req["body"]["cascadeConfig"]["plannerConfig"]["planModel"], "MODEL_PLACEHOLDER_M437")
+
+        # 2. Explicit enum fast-path (skips GetCascadeModelConfigData)
+        _MockConnectRpcHandler.recorded_requests = []
+        cid2 = executor.execute_ai_prompt(prompt="Direct enum", conversation_id="conv-direct", model="MODEL_PLACEHOLDER_M535")
+        self.assertEqual(cid2, "conv-direct")
+        self.assertEqual(len(_MockConnectRpcHandler.recorded_requests), 1)
+        self.assertEqual(
+            _MockConnectRpcHandler.recorded_requests[0]["body"]["cascadeConfig"]["plannerConfig"]["planModel"],
+            "MODEL_PLACEHOLDER_M535",
+        )
+
+    def test_connectrpc_skips_zero_quota_default_model(self):
+        self._write_core_state(ready=True, csrf="csrf-quota")
+        _MockConnectRpcHandler.model_config_response = {
+            "defaultOverrideModelConfig": {
+                "modelOrAlias": {"model": "MODEL_PLACEHOLDER_M532"},
+            },
+            "clientModelConfigs": [
+                {
+                    "label": "Gemini 4 Neon (High)",
+                    "modelOrAlias": {"model": "MODEL_PLACEHOLDER_M532"},
+                    "quotaInfo": {"remainingFraction": 0},
+                },
+                {
+                    "label": "Gemini 4 Carbon (Medium)",
+                    "modelOrAlias": {"model": "MODEL_PLACEHOLDER_M437"},
+                    "quotaInfo": {"remainingFraction": 0.9},
+                },
+            ],
+        }
+        executor.execute_ai_prompt(prompt="Fallback quota test")
+        send_req = [r for r in _MockConnectRpcHandler.recorded_requests if r["path"].endswith("/SendUserCascadeMessage")][-1]
+        self.assertEqual(send_req["body"]["cascadeConfig"]["plannerConfig"]["planModel"], "MODEL_PLACEHOLDER_M437")
+
+    def test_connectrpc_legacy_server_without_model_config_endpoint(self):
+        self._write_core_state(ready=True, csrf="csrf-legacy")
+        _MockConnectRpcHandler.model_config_response = None
+        cid = executor.execute_ai_prompt(prompt="Legacy dispatch")
+        self.assertEqual(cid, "cascade-test-999")
+        send_req = [r for r in _MockConnectRpcHandler.recorded_requests if r["path"].endswith("/SendUserCascadeMessage")][-1]
+        self.assertNotIn("cascadeConfig", send_req["body"])
 
     def test_prompt_quote_injection_safe_fallback_when_core_missing(self):
         # No core.state.json written -> ConnectRPC must fail and fall back to safe argv notify()
