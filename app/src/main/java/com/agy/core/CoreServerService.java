@@ -129,8 +129,12 @@ public final class CoreServerService extends Service {
             try {
                 // Give runtime environment a brief moment to stabilize
                 Thread.sleep(1500);
+                if (destroyed) {
+                    return;
+                }
                 File filesDir = getFilesDir();
                 File prefix = new File(filesDir, "usr");
+                com.agy.runtime.ShellBridgeInstaller.repairPluginLaunchers(prefix, filesDir);
                 File pythonBin = new File(prefix, "bin/python3");
                 File daemonScript = new File(prefix, "bin/agy-daemon");
                 if (pythonBin.canExecute() && daemonScript.isFile()) {

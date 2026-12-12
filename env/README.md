@@ -35,6 +35,7 @@ env/
 │   │   ├── agy-mcp-room    # Межустройственный MCP-сервер (Android <-> MacBook Agent Chat Room & Blackboard через GitHub)
 │   │   ├── agy-mcp-galaxy  # Нативный MCP-сервер Samsung Galaxy AI, Good Lock и локального управления светом WiZ (UDP 38899)
 │   │   ├── agy-notify      # Утилита управления системными уведомлениями Android
+│   │   ├── agy-plugin-exec # Универсальный Android-рантайм и авторемонт CLI-плагинов Marketplace (gdrive/gdocs/gslides/gsheets/gmail/gcalendar: libloader.so, loopback Bionic DNS proxy, plugin-cli мост без изменения SHA-256 бинарников)
 │   │   ├── agy-upgrade     # Менеджер безопасного обновления, бэкапа и миграций
 │   │   ├── rish            # Клиент Shizuku для привилегированного шелла (uid=2000)
 │   │   └── cs              # Заглушка для language server
