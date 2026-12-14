@@ -42,7 +42,8 @@ def apply(data: bytearray, verify: bool = False, dry_run: bool = False, allow_mi
         text = elf_scanner.get_text_section(data, base)
         if text is None:
             continue
-        text_off, _ = text
+        text_off, text_size = text
+        go_text_off = pclntab_scanner.resolve_go_text_base(data, text_off, text_size)
         pcln = pclntab_scanner.find_pclntab(data, base, region_end)
         if pcln is None:
             continue
@@ -58,7 +59,7 @@ def apply(data: bytearray, verify: bool = False, dry_run: bool = False, allow_mi
             ok = False
             continue
 
-        start = text_off + entry_off
+        start = go_text_off + entry_off
         end = start + size
         body = bytes(data[start:end])
         status, rel_off, c_old, c_new = patch_in_body(body)

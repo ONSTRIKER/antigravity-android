@@ -29,7 +29,7 @@ env/
 │   │   ├── agy-daemon      # Фоновый автономный диспетчер задач и планировщик (ConnectRPC + shell)
 │   │   ├── agy-fix-paths   # Утилита динамической нормализации шебангов ($PREFIX, /usr/bin/env, #!/bin/sh -> /system/bin/sh в плагинах)
 │   │   ├── agy-grant-all   # Утилита пакетной выдачи разрешений, AppOps и снятия Doze-ограничений через Shizuku (rish)
-│   │   ├── agy-mcp-android # Нативный stdio MCP-сервер v1.3.0 (27 инструментов: Personal Assistant, Second Brain Memory, MediaStore/Gallery Sync, авто-OCR/Shizuku для защищенных диалогов Android 17, SystemGateway, daemon)
+│   │   ├── agy-mcp-android # Нативный stdio MCP-сервер v1.3.1 (27 инструментов: Personal Assistant, Second Brain Memory, MediaStore/Gallery Sync, авто-OCR/Shizuku + piped-fd Magisk su fallback / prefer_root для root-устройств Android 17, SystemGateway, daemon)
 │   │   ├── agy-mcp-browser # Chrome DevTools-совместимый stdio MCP-сервер поверх Android WebView
 │   │   ├── agy-mcp-github  # Нативный stdio MCP-сервер GitHub поверх авторизованного gh CLI (без хранения токенов в mcp_config.json)
 │   │   ├── agy-mcp-room    # Межустройственный MCP-сервер (Android <-> MacBook Agent Chat Room & Blackboard через GitHub)

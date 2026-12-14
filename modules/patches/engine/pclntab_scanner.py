@@ -10,6 +10,17 @@ def encode_movz_x0(imm: int) -> bytes:
     """Encode AArch64 MOVZ X0, #imm"""
     return struct.pack("<I", 0xD2800000 | (imm << 5) | 0)
 
+# AArch64 Go stack-check prologue: ldr x16, [x28, #16]
+_GO_ARM64_STACK_CHECK = b"\x90\x0b\x40\xf9"
+
+def resolve_go_text_base(data: Union[bytes, bytearray, memoryview], text_off: int, text_size: int) -> int:
+    """Resolve Go runtime.text start inside .text (skips C/CRT stubs preceding Go code in PIE ELFs)."""
+    scan_end = min(len(data), text_off + min(text_size, 0x1000))
+    pos = data.find(_GO_ARM64_STACK_CHECK, text_off, scan_end)
+    if pos != -1 and ((pos - text_off) & 3) == 0:
+        return pos
+    return text_off
+
 def find_pclntab(data: Union[bytes, bytearray, memoryview], base: int, region_end: int) -> Optional[Dict[str, Any]]:
     for magic in PCLN_MAGICS:
         pos = base

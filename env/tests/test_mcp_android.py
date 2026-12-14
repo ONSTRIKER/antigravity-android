@@ -919,5 +919,101 @@ class TestCodeServerX86AddonRepair(unittest.TestCase):
         self.assertNotIn(os.getppid(), pids)
 
 
+class TestPkgResolverAndRootFallback(unittest.TestCase):
+    def test_pkg_resolver_separates_depends_and_predepends_with_comma(self):
+        tmp = tempfile.mkdtemp(prefix="agy_pkg_res_test_")
+        try:
+            pkg_lib = os.path.join(ENV_DIR, "pkg", "lib")
+            pkg_root = os.path.join(tmp, "pkg_root")
+            idx_dir = os.path.join(pkg_root, "index")
+            db_dir = os.path.join(pkg_root, "installed")
+            os.makedirs(idx_dir, exist_ok=True)
+            os.makedirs(db_dir, exist_ok=True)
+            os.makedirs(os.path.join(pkg_root, "tmp"), exist_ok=True)
+            # 11 TSV columns (index.awk):
+            # Package Version Architecture Essential Depends Pre-Depends Provides Conflicts Filename Size SHA256
+            tsv = (
+                "zstd\t1.5.6\taarch64\t\t\t\t\t\tzstd.deb\t10\taaa\n"
+                "openssl\t1:4.1.1\taarch64\t\t\t\t\t\topenssl.deb\t20\tbbb\n"
+                "python\t3.14.0\taarch64\t\tzstd\topenssl (>= 1:4.1.1)\t\t\tpython.deb\t30\tccc\n"
+            )
+            with open(os.path.join(idx_dir, "repo.0.tsv"), "w", encoding="utf-8") as f:
+                f.write(tsv)
+            cmd = (
+                f'PKG_LIB="{pkg_lib}"; PKG_ROOT="{pkg_root}"; PKG_INDEX="{idx_dir}"; PKG_DB="{db_dir}"; '
+                '. "$PKG_LIB/util.sh"; . "$PKG_LIB/db.sh"; . "$PKG_LIB/version.sh"; '
+                '. "$PKG_LIB/index.sh"; . "$PKG_LIB/resolver.sh"; '
+                'resolve python'
+            )
+            proc = subprocess.run(
+                ["bash", "-c", cmd],
+                capture_output=True,
+                text=True,
+                timeout=15,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            order = [ln.strip() for ln in proc.stdout.splitlines() if ln.strip()]
+            self.assertEqual(order, ["zstd", "openssl", "python"])
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_shizuku_exec_piped_su_fallback_and_prefer_root(self):
+        import importlib.machinery
+        import importlib.util
+
+        script_path = os.path.join(ENV_DIR, "overlay", "bin", "agy-mcp-android")
+        loader = importlib.machinery.SourceFileLoader("agy_mcp_android_su_test", script_path)
+        spec = importlib.util.spec_from_loader("agy_mcp_android_su_test", loader)
+        mod = importlib.util.module_from_spec(spec)
+        loader.exec_module(mod)
+
+        tmp = tempfile.mkdtemp(prefix="agy_su_test_")
+        orig_env = {k: os.environ.get(k) for k in ("AGY_RISH_BIN", "AGY_ADB_BIN", "AGY_SU_BIN", "AGY_PREFER_ROOT")}
+        try:
+            fake_rish = os.path.join(tmp, "rish")
+            fake_adb = os.path.join(tmp, "adb")
+            fake_su = os.path.join(tmp, "su")
+            sh_path = shutil.which("sh") or "/system/bin/sh"
+            with open(fake_rish, "w", encoding="utf-8") as f:
+                f.write(f"#!{sh_path}\necho 'Server is not running' >&2\nexit 1\n")
+            with open(fake_adb, "w", encoding="utf-8") as f:
+                f.write(f"#!{sh_path}\necho 'no devices/emulators found' >&2\nexit 1\n")
+            with open(fake_su, "w", encoding="utf-8") as f:
+                # Verify stdin is NOT a tty (DEVNULL piped-fd safe on Android 17 Binder)
+                f.write(f"#!{sh_path}\nif [ -t 0 ]; then echo 'TTY_ERROR' >&2; exit 9; fi\necho \"ROOT:$2\"\nexit 0\n")
+            for p in (fake_rish, fake_adb, fake_su):
+                os.chmod(p, 0o755)
+
+            os.environ["AGY_RISH_BIN"] = fake_rish
+            os.environ["AGY_ADB_BIN"] = fake_adb
+            os.environ["AGY_SU_BIN"] = fake_su
+            os.environ.pop("AGY_PREFER_ROOT", None)
+
+            # 1. Fallback to piped-fd su when rish + adb fail on rooted device
+            res = mod.handle_shizuku_exec({"command": "id"})
+            self.assertTrue(res["ok"], res)
+            self.assertEqual(res["via"], "su_fallback")
+            self.assertEqual(res["stdout"].strip(), "ROOT:id")
+
+            # 2. Explicit prefer_root=True calls su directly
+            res2 = mod.handle_shizuku_exec({"command": "whoami", "prefer_root": True})
+            self.assertTrue(res2["ok"], res2)
+            self.assertEqual(res2["via"], "su_root")
+            self.assertEqual(res2["stdout"].strip(), "ROOT:whoami")
+
+            # 3. Non-root device (AGY_SU_BIN points to nonexistent path): clean failure
+            os.environ["AGY_SU_BIN"] = os.path.join(tmp, "missing_su")
+            res3 = mod.handle_shizuku_exec({"command": "id"})
+            self.assertFalse(res3["ok"])
+            self.assertEqual(res3["via"], "adb_fallback")
+        finally:
+            for k, v in orig_env.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
 if __name__ == "__main__":
     unittest.main()

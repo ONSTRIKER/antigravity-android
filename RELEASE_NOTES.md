@@ -1,4 +1,4 @@
-# Antigravity for Android v2.10.3
+# Antigravity for Android v2.16.0
 
 ## Спецификация пакетов релиза
 
@@ -7,6 +7,27 @@
 | **`antigravity.apk`** | `com.agy` | 45157 | Стандартная редакция с оригинальными проверками Google (чистая версия без модификаций кода аутентификации). |
 | **`antigravity-region-bypass.apk`** | `com.agy` | 45157 | Редакция с обходом проверки учетных записей (позволяет авторизоваться под аккаунтами, блокируемыми со стороны Google; требует наличия сетевого туннеля/VPN). |
 | **`SHA256SUMS.txt`** | — | — | Криптографические контрольные суммы бинарных файлов. |
+
+---
+
+## Изменения и исправления (v2.16.0)
+
+* **Обновление ядра и веб-интерфейса до официального Google Antigravity `v2.40.0` (`CORE_VERSION=2.40.0`, `APP_VERSION_CODE=29`):**
+  * Обновлены `language_server` (`2.35.2` → `2.40.0` ARM64 и `2.36.0` → `2.40.0` Intel `x86_64`) и веб-ресурсы (`main.js`, `compiled_tailwind.css`, `audio_processor.js`, `diff_worker.js`, `workers/shiki_worker.js`).
+  * Новые возможности `v2.36–v2.40`: персональные **Gemini API Keys** (`Settings → Models → API Keys`), **Conversation Forking** (ветвление диалога с любого сообщения), обновленная группировка и закрепление в сайдбаре, мгновенный поиск по настройкам, комментарии к артефактам/планам, кнопка прокрутки вверх в длинных чатах, автоматическое возобновление диалога после перезапуска, нативный просмотр `.ipynb`, плавающий композитор статуса и перенос контекста голосового вызова в чат.
+  * **Модернизация патч-пайплайна (`modules/patches/`):** `pclntab_scanner.resolve_go_text_base()` устраняет смещение `runtime.text` (`+0xc0`) в PIE ELF для `faccessat2`/`fchmodat2`; `enterprise_auth.py` переведен на регистро-независимый сканер (`ldrb/tbz/stp` для любых `(xB, wR)`); обновлены сигнатуры `crash_suppressor.py` (ARMv8.0-A CPU check и замена `swpal`+`adrp/add` на non-LSE `ldr`/`str`+`adr`).
+  * **Защита веб-патчера `web/patch_main.py` и boot-полифилл `window.process`:** отключен `ENABLE_TERMINAL_SANDBOX` во всех пресетах `2.40.0` (исключая `libloader.so: invalid argument`), восстановлена инъекция `Desktop Mode` в `Appearance` (`id:"theme"`) и добавлен полифилл `window.process` для TanStack Virtual / `vscode-uri`.
+* **Универсальный раннер CLI-плагинов Marketplace (`agy-plugin-exec`, `BRIDGE_FORMAT = 11`):**
+  * Добавлен `env/overlay/bin/agy-plugin-exec` (`cli`/`run`/`repair`) и сохранение читаемого `SSL_CERT_FILE` во всех Bionic-мостах (`ShellBridgeInstaller`, `EnvInstallScheduler`, `CoreServerService`), обеспечивая стабильную работу `gdrive`/`gdocs`/`gslides`/`gsheets`/`gmail` без изменения SHA-256 подписанных бинарников (через `libloader.so` + аутентифицированный loopback HTTP/HTTPS CONNECT-прокси на Bionic DNS).
+* **Исправление `pkg` `Pre-Depends` (`env/pkg/lib/resolver.sh`):**
+  * Исправлено объединение колонок `Depends` и `Pre-Depends` через запятую (`,`) вместо пробела — устранен сбой `cannot resolve dependency: zstd openssl (>= 1:4.1.1)` при `pkg install python`.
+* **Надежность `agy-daemon`, Shizuku, `AssetUnpacker` и `agy-code-server`:**
+  * `agy-daemon`: автоматическое определение `planModel` через `GetCascadeModelConfigData` (совместимость с `language_server v2.36–v2.40+`) и чистый `--json` stdout.
+  * `AssetUnpacker`: атомарная замена файлов поверх read-only `0400` `rish_shizuku.dex` и симлинков + перезапись шебангов `#!/bin/sh`.
+  * `CoreServerService`: авто-пинг `moe.shizuku.privileged.api.START` при запуске и синхронизация ADB `127.0.0.1:5555` fallback.
+  * `agy-code-server`: детектор glibc vs Android Bionic `.node` аддонов на `x86_64`, экспорт `OPENSSL_CONF`, безопасный скан `/proc` и закрытие FD.
+* **Root-совместимый fallback для Magisk/KernelSU (`agy-mcp-android v1.3.1`):**
+  * В `android_shizuku_exec` и `_try_quick_rish` сохранен приоритет Shizuku `rish` (для устройств без root, таких как Galaxy Z Fold 8 Ultra) и добавлен безопасный fallback на `su -c` с `stdin=DEVNULL` и перехватом труб (исключая ошибку Android 17 Binder PTY `Failed transaction 2147483646` на root-устройствах вроде Googlebook 15), плюс опциональный флаг `prefer_root`.
 
 ---
 
