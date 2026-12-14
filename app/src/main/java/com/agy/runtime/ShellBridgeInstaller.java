@@ -35,7 +35,8 @@ public final class ShellBridgeInstaller {
     /** Records which prefix the bulk bridges were generated for. Bump when the
      *  bridge script format changes so a warm launch regenerates them once. */
     private static final String BRIDGE_MARKER = ".agy-bridges";
-    private static final int BRIDGE_FORMAT = 10;
+    private static final int BRIDGE_FORMAT = 11;
+    private static final Object PLUGIN_REPAIR_LOCK = new Object();
 
     private ShellBridgeInstaller() {
     }
@@ -186,6 +187,7 @@ public final class ShellBridgeInstaller {
                             || "agy-mcp-android".equals(name)
                             || "agy-mcp-browser".equals(name)
                             || "agy-daemon".equals(name)
+                            || "agy-plugin-exec".equals(name)
                             || "python3".equals(name)
                             || "python".equals(name)
                             || isOpenUrlShim(name)) {
@@ -291,7 +293,9 @@ public final class ShellBridgeInstaller {
         sb.append("export LD_LIBRARY_PATH=\"$PREFIX/lib\"\n");
         sb.append("export PATH=\"$PREFIX/bin:/system/bin\"\n");
         sb.append("export OPENSSL_CONF=\"$PREFIX/etc/tls/openssl.cnf\"\n");
-        sb.append("export SSL_CERT_FILE=\"$PREFIX/etc/tls/cert.pem\"\n");
+        sb.append("if [ -z \"$SSL_CERT_FILE\" ] || [ ! -f \"$SSL_CERT_FILE\" ]; then\n");
+        sb.append("  export SSL_CERT_FILE=\"$PREFIX/etc/tls/cert.pem\"\n");
+        sb.append("fi\n");
         sb.append("export CURL_CA_BUNDLE=\"$PREFIX/etc/tls/cert.pem\"\n");
         sb.append("export NODE_EXTRA_CA_CERTS=\"$PREFIX/etc/tls/cert.pem\"\n");
         sb.append("export GIT_SSL_CAINFO=\"$PREFIX/etc/tls/cert.pem\"\n");
@@ -345,7 +349,9 @@ public final class ShellBridgeInstaller {
         sb.append("  export LD_LIBRARY_PATH=\"$PREFIX/lib\"\n");
         sb.append("  export PATH=\"$PREFIX/bin:$HOME_DIR/runtime/bin:/system/bin\"\n");
         sb.append("  export OPENSSL_CONF=\"$PREFIX/etc/tls/openssl.cnf\"\n");
-        sb.append("  export SSL_CERT_FILE=\"$PREFIX/etc/tls/cert.pem\"\n");
+        sb.append("  if [ -z \"$SSL_CERT_FILE\" ] || [ ! -f \"$SSL_CERT_FILE\" ]; then\n");
+        sb.append("    export SSL_CERT_FILE=\"$PREFIX/etc/tls/cert.pem\"\n");
+        sb.append("  fi\n");
         sb.append("  export CURL_CA_BUNDLE=\"$PREFIX/etc/tls/cert.pem\"\n");
         sb.append("  export GODEBUG=\"netdns=cgo\"\n");
         sb.append("  exec \"$PREFIX/bin/node\" \"$@\"\n");
@@ -459,8 +465,108 @@ public final class ShellBridgeInstaller {
         writePythonScriptBridge(new File(bin, "agy-mcp-android"), prefix, filesDir, "agy-mcp-android", appId);
         writePythonScriptBridge(new File(bin, "agy-mcp-browser"), prefix, filesDir, "agy-mcp-browser", appId);
         writePythonScriptBridge(new File(bin, "agy-daemon"), prefix, filesDir, "agy-daemon", appId);
+        writePythonScriptBridge(new File(bin, "agy-plugin-exec"), prefix, filesDir, "agy-plugin-exec", appId);
         writeExecBridge(new File(bin, "python3"), prefix, filesDir, "python3", null, appId);
         writeExecBridge(new File(bin, "python"), prefix, filesDir, "python", "python3", appId);
+    }
+
+    /**
+     * Best-effort repair of installed Marketplace CLI plugin launchers (gdrive, gdocs,
+     * gslides, etc.) so desktop #!/bin/sh scripts route through agy-plugin-exec without
+     * mutating pinned plugin ELF binaries.
+     */
+    public static void repairPluginLaunchers(File prefix, File filesDir) {
+        if (prefix == null || filesDir == null) {
+            return;
+        }
+        File pythonBin = new File(prefix, "bin/python3");
+        File helper = new File(prefix, "bin/agy-plugin-exec");
+        if (!pythonBin.canExecute() || !helper.isFile()) {
+            return;
+        }
+        synchronized (PLUGIN_REPAIR_LOCK) {
+            Process p = null;
+            try {
+                ProcessBuilder pb = new ProcessBuilder(
+                        pythonBin.getAbsolutePath(),
+                        "-B",
+                        helper.getAbsolutePath(),
+                        "repair",
+                        "--quiet");
+                pb.directory(filesDir);
+                pb.redirectErrorStream(true);
+                java.util.Map<String, String> env = pb.environment();
+                env.put("HOME", filesDir.getAbsolutePath());
+                env.put("PREFIX", prefix.getAbsolutePath());
+                env.put("LD_LIBRARY_PATH", new File(prefix, "lib").getAbsolutePath());
+                env.remove("LD_PRELOAD");
+                p = pb.start();
+                try {
+                    p.getOutputStream().close();
+                } catch (Throwable ignored) {
+                }
+                final InputStream procOut = p.getInputStream();
+                final StringBuilder snippet = new StringBuilder();
+                Thread drainer = new Thread(() -> {
+                    byte[] buf = new byte[1024];
+                    try {
+                        int n;
+                        while ((n = procOut.read(buf)) != -1) {
+                            if (snippet.length() < 512) {
+                                int take = Math.min(n, 512 - snippet.length());
+                                snippet.append(new String(buf, 0, take, Charset.forName("UTF-8")));
+                            }
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                }, "AgyPluginRepairDrain");
+                drainer.setDaemon(true);
+                drainer.start();
+
+                boolean finished;
+                if (android.os.Build.VERSION.SDK_INT >= 26) {
+                    finished = p.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+                } else {
+                    drainer.join(5000);
+                    finished = !drainer.isAlive();
+                    if (finished) {
+                        p.waitFor();
+                    }
+                }
+                if (!finished) {
+                    if (android.os.Build.VERSION.SDK_INT >= 26) {
+                        p.destroyForcibly();
+                    } else {
+                        p.destroy();
+                    }
+                    Log.w(TAG, "agy-plugin-exec repair timed out after 5s");
+                } else {
+                    drainer.join(250);
+                    int rc = p.exitValue();
+                    if (rc != 0) {
+                        Log.w(TAG, "agy-plugin-exec repair exited with code " + rc
+                                + (snippet.length() > 0 ? ": " + snippet.toString().trim() : ""));
+                    }
+                }
+            } catch (Throwable t) {
+                Log.w(TAG, "agy-plugin-exec repair skipped: " + t.getMessage());
+            } finally {
+                if (p != null) {
+                    try {
+                        p.getInputStream().close();
+                    } catch (Throwable ignored) {
+                    }
+                    try {
+                        p.getOutputStream().close();
+                    } catch (Throwable ignored) {
+                    }
+                    try {
+                        p.getErrorStream().close();
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+        }
     }
 
     private static void writePythonScriptBridge(File bridge, File prefix, File filesDir,
@@ -486,7 +592,9 @@ public final class ShellBridgeInstaller {
         sb.append("export LD_LIBRARY_PATH=\"$PREFIX/lib\"\n");
         sb.append("export PATH=\"$PREFIX/bin:$HOME_DIR/runtime/bin:/system/bin\"\n");
         sb.append("export OPENSSL_CONF=\"$PREFIX/etc/tls/openssl.cnf\"\n");
-        sb.append("export SSL_CERT_FILE=\"$PREFIX/etc/tls/cert.pem\"\n");
+        sb.append("if [ -z \"$SSL_CERT_FILE\" ] || [ ! -f \"$SSL_CERT_FILE\" ]; then\n");
+        sb.append("  export SSL_CERT_FILE=\"$PREFIX/etc/tls/cert.pem\"\n");
+        sb.append("fi\n");
         sb.append("export CURL_CA_BUNDLE=\"$PREFIX/etc/tls/cert.pem\"\n");
         sb.append("export GODEBUG=\"netdns=cgo\"\n");
         sb.append("export TESSDATA_PREFIX=\"$PREFIX/share/tessdata\"\n");
@@ -531,7 +639,9 @@ public final class ShellBridgeInstaller {
         sb.append("export LD_LIBRARY_PATH=\"$PREFIX/lib\"\n");
         sb.append("export PATH=\"$PREFIX/bin:$HOME_DIR/runtime/bin:/system/bin\"\n");
         sb.append("export OPENSSL_CONF=\"$PREFIX/etc/tls/openssl.cnf\"\n");
-        sb.append("export SSL_CERT_FILE=\"$PREFIX/etc/tls/cert.pem\"\n");
+        sb.append("if [ -z \"$SSL_CERT_FILE\" ] || [ ! -f \"$SSL_CERT_FILE\" ]; then\n");
+        sb.append("  export SSL_CERT_FILE=\"$PREFIX/etc/tls/cert.pem\"\n");
+        sb.append("fi\n");
         sb.append("export CURL_CA_BUNDLE=\"$PREFIX/etc/tls/cert.pem\"\n");
         sb.append("export GODEBUG=\"netdns=cgo\"\n");
         sb.append("export TESSDATA_PREFIX=\"$PREFIX/share/tessdata\"\n");
