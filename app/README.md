@@ -46,13 +46,13 @@ graph TD
         GD --> PH["PowerHandler (Управление частичными WakeLock)"]
         GD --> CH["ClipboardHandler (Чтение/запись системного буфера)"]
         GD --> DH["DeviceHandler (Батарея, сеть, вибро, тосты)"]
-        GD --> EH["ExecHandler (Локальное выполнение команд и rish)"]
+        GD --> EH["ExecHandler (Локальное выполнение команд, rish и piped-fd su root fallback)"]
     end
 
     subgraph Platform_Layer ["Интеграция с Android"]
         AFP["AppFileProvider (${applicationId}.fileprovider)"]
         DCH["DocumentsContractHelper (SAF primary:, raw: и Downloads URI -> /storage/...)"]
-        SHB["ShizukuBridge / RishExecutor (ADB Shell uid=2000 + rish_shizuku.dex)"]
+        SHB["ShizukuBridge / RishExecutor (ADB Shell uid=2000 + piped-fd su fallback на root-устройствах)"]
         LIS["LauncherIconSwitcher (Динамическая смена иконки)"]
     end
 

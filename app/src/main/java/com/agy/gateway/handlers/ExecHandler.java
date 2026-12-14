@@ -7,6 +7,7 @@ import com.agy.BuildConfig;
 import com.agy.log.CommandHistory;
 import com.agy.log.CommandRecord;
 import com.agy.log.LogRingBuffer;
+import com.agy.shell.RishExecutor;
 
 import org.json.JSONObject;
 
@@ -15,6 +16,7 @@ import java.io.File;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
@@ -41,6 +43,7 @@ public final class ExecHandler {
         String source = payload.optString("source", "agent");
         long timeoutMs = payload.optLong("timeout_ms", 30000);
         boolean useRish = payload.optBoolean("rish", false);
+        boolean useRoot = payload.optBoolean("root", false);
         String cwdPath = payload.optString("cwd", context.getFilesDir().getAbsolutePath());
 
         String cmdId = "cmd_" + System.currentTimeMillis() + "_" + UUID.randomUUID().toString().substring(0, 4);
@@ -63,19 +66,91 @@ public final class ExecHandler {
             }
         }
 
+        String suBin = (useRoot || useRish) ? RishExecutor.findSuBinary() : null;
+        String via;
+        ProcessBuilder primaryPb;
+        if (useRoot && suBin != null) {
+            via = "su_root";
+            primaryPb = new ProcessBuilder(suBin, "-c", cmd);
+        } else if (useRish) {
+            via = "rish";
+            primaryPb = new ProcessBuilder(resolveRishPath(), "-c", cmd);
+        } else {
+            via = "sh";
+            primaryPb = new ProcessBuilder("/system/bin/sh", "-c", cmd);
+        }
+
+        ExecOutcome outcome = runProcess(primaryPb, cwdPath, timeoutMs);
+        if (useRish && !useRoot && !"SUCCESS".equals(outcome.status) && suBin != null
+                && isShizukuUnavailable(outcome.stdout, outcome.stderr)) {
+            ExecOutcome suOutcome = runProcess(new ProcessBuilder(suBin, "-c", cmd), cwdPath, timeoutMs);
+            if ("SUCCESS".equals(suOutcome.status)) {
+                outcome = suOutcome;
+                via = "su_fallback";
+            }
+        }
+
+        int exitCode = outcome.exitCode;
+        String status = outcome.status;
+        long durationMs = System.currentTimeMillis() - startTime;
+        String stdoutStr = outcome.stdout;
+        String stderrStr = outcome.stderr;
+
+        CommandRecord record = new CommandRecord(cmdId, startTime, cmd, exitCode, durationMs, stdoutStr, stderrStr, status, source);
+        if (history != null) {
+            history.record(record);
+        }
+
+        if (BuildConfig.DEBUG) {
+            String endMsg = String.format("[EXEC] DONE [%s] (exit=%d, %dms, status=%s, via=%s)", cmdId, exitCode, durationMs, status, via);
+            Log.d(TAG, endMsg);
+            if (logBuffer != null) {
+                logBuffer.append("exec", (exitCode == 0 ? "INFO" : "WARN"), endMsg);
+                if (!stderrStr.isEmpty()) {
+                    logBuffer.append("exec", "WARN", "[stderr] " + stderrStr);
+                }
+            }
+        }
+
+        JSONObject resp = record.toJson();
+        try {
+            resp.put("ok", "SUCCESS".equals(status));
+            resp.put("via", via);
+        } catch (Exception ignored) {}
+        return resp;
+    }
+
+    private static final class ExecOutcome {
+        final int exitCode;
+        final String status;
+        final String stdout;
+        final String stderr;
+
+        ExecOutcome(int exitCode, String status, String stdout, String stderr) {
+            this.exitCode = exitCode;
+            this.status = status;
+            this.stdout = stdout;
+            this.stderr = stderr;
+        }
+    }
+
+    private static boolean isShizukuUnavailable(String stdout, String stderr) {
+        String combined = ((stderr != null ? stderr : "") + "\n" + (stdout != null ? stdout : "")).toLowerCase(Locale.US);
+        return combined.contains("server is not running")
+                || combined.contains("shizuku")
+                || combined.contains("failed to connect")
+                || combined.contains("deadobjectexception")
+                || combined.contains("no such file")
+                || combined.contains("permission denied");
+    }
+
+    private ExecOutcome runProcess(ProcessBuilder pb, String cwdPath, long timeoutMs) {
         int exitCode = -1;
         StringBuilder stdoutBuf = new StringBuilder();
         StringBuilder stderrBuf = new StringBuilder();
         String status = "ERROR";
 
         try {
-            ProcessBuilder pb;
-            if (useRish) {
-                pb = new ProcessBuilder(resolveRishPath(), "-c", cmd);
-            } else {
-                pb = new ProcessBuilder("/system/bin/sh", "-c", cmd);
-            }
-
             File cwd = new File(cwdPath);
             if (cwd.isDirectory()) {
                 pb.directory(cwd);
@@ -95,7 +170,6 @@ public final class ExecHandler {
             } catch (Exception ignored) {
             }
 
-            // Read stdout and stderr in background threads to avoid buffer deadlocks
             Thread outThread = new Thread(() -> drainStream(proc.getInputStream(), stdoutBuf), "StdoutDrain");
             Thread errThread = new Thread(() -> drainStream(proc.getErrorStream(), stderrBuf), "StderrDrain");
             outThread.setDaemon(true);
@@ -142,31 +216,7 @@ public final class ExecHandler {
             Log.w(TAG, "exec error: " + e.getMessage());
         }
 
-        long durationMs = System.currentTimeMillis() - startTime;
-        String stdoutStr = stdoutBuf.toString().trim();
-        String stderrStr = stderrBuf.toString().trim();
-
-        CommandRecord record = new CommandRecord(cmdId, startTime, cmd, exitCode, durationMs, stdoutStr, stderrStr, status, source);
-        if (history != null) {
-            history.record(record);
-        }
-
-        if (BuildConfig.DEBUG) {
-            String endMsg = String.format("[EXEC] DONE [%s] (exit=%d, %dms, status=%s)", cmdId, exitCode, durationMs, status);
-            Log.d(TAG, endMsg);
-            if (logBuffer != null) {
-                logBuffer.append("exec", (exitCode == 0 ? "INFO" : "WARN"), endMsg);
-                if (!stderrStr.isEmpty()) {
-                    logBuffer.append("exec", "WARN", "[stderr] " + stderrStr);
-                }
-            }
-        }
-
-        JSONObject resp = record.toJson();
-        try {
-            resp.put("ok", "SUCCESS".equals(status));
-        } catch (Exception ignored) {}
-        return resp;
+        return new ExecOutcome(exitCode, status, stdoutBuf.toString().trim(), stderrBuf.toString().trim());
     }
 
     private static void drainStream(InputStream in, StringBuilder out) {

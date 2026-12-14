@@ -3,11 +3,11 @@ crash_suppressor.py - Bypasses preinit CPU feature check and preinit atomic flag
 """
 from typing import Tuple, Dict, Any, List, Union
 
-TARGET_CPU = bytes.fromhex("f30d01d00a609052683e40f9e903282a3f010aeae1020054e8033836e8045036")
+TARGET_CPU = bytes.fromhex("131e01900a609052680647f9e903282a3f010aeae1020054e8033836e8045036")
 REPLACEMENT_CPU = bytes.fromhex("190000141f2003d51f2003d51f2003d51f2003d51f2003d51f2003d51f2003d5")
 
-TARGET_ATOMIC = bytes.fromhex("a80a01f008a12891290080520801e9f8480000b4c0035fd61f2003d5")
-REPLACEMENT_ATOMIC = bytes.fromhex("a80a01f008a12891090140f92a008052490000b4c0035fd60a0100f9")
+TARGET_ATOMIC = bytes.fromhex("881a01f008c11e91290080520801e9f8480000b4c0035fd60000009000903c91")
+REPLACEMENT_ATOMIC = bytes.fromhex("881a01f008c11e91090140f92a008052490000b4c0035fd60a0100f920010010")
 
 def find_all(data: Union[bytes, bytearray, memoryview], pattern: bytes) -> List[int]:
     matches = []

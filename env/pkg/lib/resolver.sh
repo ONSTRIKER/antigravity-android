@@ -88,7 +88,7 @@ r_visit() {
     [ -n "$line" ] || { warn "unknown package in dependency closure: $name"; return 1; }
     mkdir -p "$work/done" "$work/doing"
     : > "$work/doing/$name"
-    deps="$(printf '%s' "$line" | cut -f5) $(printf '%s' "$line" | cut -f6)"
+    deps="$(printf '%s' "$line" | cut -f5),$(printf '%s' "$line" | cut -f6)"
     while IFS= read -r term; do
         term="$(printf '%s' "$term" | sed 's/^ *//; s/ *$//')"
         [ -n "$term" ] || continue

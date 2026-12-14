@@ -1,12 +1,27 @@
-# Antigravity for Android v2.10.3-x86_64
+# Antigravity for Android v2.16.0-x86_64
 
 ## Спецификация пакетов релиза
 
 | Файл пакета | Идентификатор приложения | Порт рантайма | Описание |
 | :--- | :--- | :--- | :--- |
-| **`antigravity-v2.10.3-x86_64.apk`** | `com.agy` | 45157 | Нативная сборка Intel `x86_64` (Googlebook Core Ultra 5, `core v2.36.0`, `termux-glibc` + `libseccomp_compat.so`, Voice-to-Text IPv4 Wi-Fi fix, Full VS Code IDE + Offline Monaco). |
-| **`antigravity.apk`** | `com.agy` | 45157 | Стандартная ARM64 редакция (`aarch64`, Fold / Android phones). |
+| **`antigravity-v2.16.0-x86_64.apk`** | `com.agy` | 45157 | Нативная сборка Intel `x86_64` (Googlebook Core Ultra 5, `core v2.40.0`, `termux-glibc` + `libseccomp_compat.so`, `agy-plugin-exec`, `pkg` Pre-Depends fix, Magisk piped-fd `su` + Shizuku, Full VS Code IDE + Offline Monaco). |
+| **`antigravity.apk`** | `com.agy` | 45157 | Стандартная ARM64 редакция (`aarch64`, Galaxy Z Fold 8 / Android phones). |
 | **`SHA256SUMS-x86_64.txt`** | — | — | Криптографические контрольные суммы бинарных файлов. |
+
+---
+
+## Изменения и исправления (v2.16.0-x86_64)
+
+* **Обновление ядра и веб-интерфейса до официального Google Antigravity `v2.40.0` (`APP_VERSION_CODE=29`, `CORE_VERSION=2.40.0`):**
+  * Нативное Intel `x86_64` ядро `2.40.0` (`termux-glibc` + `libseccomp_compat.so`) и обновленный Web UI (`main.js`, `compiled_tailwind.css`, `audio_processor.js`, `diff_worker.js`, `workers/shiki_worker.js`, `window.process` полифилл, подавление `ENABLE_TERMINAL_SANDBOX` во всех пресетах `2.40.0`).
+  * Персональные Gemini API Keys (`Settings → Models → API Keys`), Conversation Forking, группировка и закрепление в сайдбаре, мгновенный поиск по настройкам, комментарии к артефактам, scroll-to-top, автовозобновление диалога, нативный `.ipynb`.
+* **Универсальный раннер CLI-плагинов Marketplace (`agy-plugin-exec`, `BRIDGE_FORMAT = 11`):**
+  * Портирован с `main` (`5621a7b`): поддержка `x86_64` `libseccomp_compat.so` + `libloader.so`, сохранение `SSL_CERT_FILE` во всех мостах, loopback Bionic DNS CONNECT-прокси без мутации SHA-256 бинарников и авторемонт при старте.
+* **Поддержка Magisk/KernelSU Root на Android 17 (`RishExecutor.java`, `ExecHandler.java`, `agy-mcp-android v1.3.1`):**
+  * Сохранен приоритет Shizuku `rish` и добавлен безопасный fallback на `su -c` с немедленным закрытием `stdin` / `DEVNULL` (исключая ошибку Android 17 Binder PTY `Failed transaction 2147483646`) + явные флаги `prefer_root` (MCP) и `root: true` (`ExecHandler`).
+* **Исправление `pkg` `Pre-Depends` (`env/pkg/lib/resolver.sh`) и пакет исправлений `v2.10.3+`:**
+  * Разделение `Depends` и `Pre-Depends` запятой (`,`) устраняет `cannot resolve dependency: zstd openssl (>= 1:4.1.1)` при `pkg install python`.
+  * Включены `agy-daemon` `planModel`, атомарный `AssetUnpacker` поверх `0400` `rish_shizuku.dex`, Shizuku `START` boot nudge и исправления `agy-code-server` на `x86_64`.
 
 ---
 

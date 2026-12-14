@@ -89,6 +89,7 @@ def _apply_structural_fixes(content):
     changed = []
 
     next_c = content.replace("enableTerminalSandbox:!0", "enableTerminalSandbox:!1")
+    next_c = re.sub(r"(\.ENABLE_TERMINAL_SANDBOX\]\s*[:=]\s*)!0\b", r"\1!1", next_c)
     if next_c != content:
         content = next_c
         changed.append("sandbox=off")
@@ -182,7 +183,8 @@ def patch_main(file_path):
         window_end = min(len(content), theme_idx + 500)
         window_text = content[window_start:window_end]
         theme_pattern = re.compile(
-            r"(" + IDENT_RE + r")\.createElement\((" + IDENT_RE + r'),\{label:"Theme",.*?onSelect:' + IDENT_RE + r"\}\)"
+            r"(" + IDENT_RE + r")\.createElement\((" + IDENT_RE + r'),\{label:"Theme",.*?onSelect:' + IDENT_RE + r"\}\)",
+            re.S,
         )
         theme_match = theme_pattern.search(window_text)
         if theme_match:
@@ -194,7 +196,7 @@ def patch_main(file_path):
         app_window_start = max(0, theme_idx - 400)
         app_window = content[app_window_start:theme_idx]
         ret_pattern = re.compile(
-            r"(;return\s+" + re.escape(react_id) + r"\.createElement\([^;]{0,160}\{title:\"Appearance\"\})"
+            r"(;return\s+" + re.escape(react_id) + r'\.createElement\([^;]{0,220}\{title:"Appearance"(?:,id:"theme")?\})'
         )
         ret_match = ret_pattern.search(app_window)
         if ret_match:

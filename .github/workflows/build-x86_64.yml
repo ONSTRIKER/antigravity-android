@@ -11,11 +11,11 @@ on:
       core_url:
         description: 'Upstream Linux x64 Antigravity tarball URL'
         required: false
-        default: 'https://storage.googleapis.com/antigravity-public/antigravity-hub/2.36.0-5596661662220288/linux-x64/Antigravity.tar.gz'
+        default: 'https://storage.googleapis.com/antigravity-public/antigravity-hub/2.40.0-5902526466359296/linux-x64/Antigravity.tar.gz'
       core_version:
         description: 'CORE_VERSION override matching upstream tarball'
         required: false
-        default: '2.36.0'
+        default: '2.40.0'
 
 permissions:
   contents: write
@@ -73,7 +73,7 @@ jobs:
 
       - name: Fetch Official x86_64 Antigravity Core & Collect x86_64 glibc
         env:
-          CORE_URL: ${{ inputs.core_url || 'https://storage.googleapis.com/antigravity-public/antigravity-hub/2.36.0-5596661662220288/linux-x64/Antigravity.tar.gz' }}
+          CORE_URL: ${{ inputs.core_url || 'https://storage.googleapis.com/antigravity-public/antigravity-hub/2.40.0-5902526466359296/linux-x64/Antigravity.tar.gz' }}
         run: |
           rm -rf tmp_x86_64
           mkdir -p tmp_x86_64/upstream tmp_x86_64/pkg tmp_x86_64/glibc/etc
@@ -172,7 +172,7 @@ jobs:
 
       - name: Verify Core TLS Certificate Match
         env:
-          CORE_VERSION: ${{ inputs.core_version || '2.36.0' }}
+          CORE_VERSION: ${{ inputs.core_version || '2.40.0' }}
         run: |
           CERT_FILE="app/src/main/res/raw/agy_core_cert.pem"
           mkdir -p tmp_x86_64/cert_home tmp_x86_64/cert_tmp tmp_x86_64/cert_home/.gemini/antigravity-app-ci
@@ -230,7 +230,7 @@ jobs:
           echo "[CI] Live x64 cert $LIVE_FP"
 
           if [ "$EXPECTED_FP" != "$LIVE_FP" ]; then
-            echo "::warning::2.36.0 x86_64 TLS cert differs from repo $CERT_FILE; updating staged cert for APK build!"
+            echo "::warning::2.40.0 x86_64 TLS cert differs from repo $CERT_FILE; updating staged cert for APK build!"
             cp -f tmp_x86_64/live_cert.pem "$CERT_FILE"
           fi
 
@@ -444,9 +444,10 @@ jobs:
             dist/antigravity-v*.apk
             dist/SHA256SUMS-x86_64.txt
           body: |
-            ### Native Intel `x86_64` Release (`com.agy`, Googlebook Core Ultra 5)
+            ### Native Intel `x86_64` Release (`com.agy`, Googlebook Core Ultra 5 — Magisk Root + Non-Root Ready)
 
-            * **Fixed Voice-to-Text (`StreamAudioTranscription`) Cancellation on IPv4-Only Wi-Fi:** Redirects Go's `/etc/hosts` → `etc//hosts`, isolates active-network DNS in `DnsCollector`, pins resolved IPv4 addresses for Google ASR/gRPC hosts in `files/etc/hosts` when the active Wi-Fi lacks an IPv6 default route (eliminating `dial tcp [2001:4860:...]:443: connect: network is unreachable`), and declares `<queries>` for Android `RecognitionService`.
-            * **Fixed Upgrade Crash (`CoreInstaller.wipe()`):** Uses `Os.lstat()` + `Os.chmod(0700)` + `Os.remove()` so dangling symlinks and read-only `0555` `termux-glibc` directories clean up safely during in-place upgrades without touching `~/.gemini`.
-            * **Full Embedded VS Code (`code-server` 4.149.1 / Code 1.149.1) + Offline Monaco Dual-Mode IDE:** Docked resizable split-pane (`Ctrl+Shift+E` / `Alt+I` / right-edge `IDE` tab / Settings → Android Tools) with 1-tap native `x86_64` `agy-code-server` install, workspace picker, live RAM/Stop control, fullscreen pop-out, and `LoopbackSidecarProxy` `Content-Length`/`X-Frame-Options` fixes.
-            * **Intel `x86_64` Runtime (`core v2.36.0`):** Native `x86_64` `language_server`, `termux-glibc`, `libseccomp_compat.so`, `bootstrap-x86_64.zip`, `desktop_clipboard.js`, and `BRIDGE_FORMAT=10` OpenJDK/RAM fixes — verified by live `ubuntu-latest` pinned-TLS smoke test and zero-ARM64 ELF scan.
+            * **Core & Web UI Upgraded to Google Antigravity `v2.40.0` (`APP_VERSION_CODE=29`, `CORE_VERSION=2.40.0`):** Native Intel `x86_64` `language_server` `2.40.0` (`termux-glibc` + `libseccomp_compat.so`) and updated Web UI (`main.js`, `compiled_tailwind.css`, `audio_processor.js`, `diff_worker.js`, `workers/shiki_worker.js`) with Personal Gemini API Keys (`Settings → Models → API Keys`), Conversation Forking, redesigned status-grouped sidebar, instant settings search, artifact comments, scroll-to-top, auto conversation resumption, native `.ipynb` viewer, `window.process` boot polyfill, and `ENABLE_TERMINAL_SANDBOX` preset suppression.
+            * **Universal Marketplace Plugin CLI Runner (`agy-plugin-exec`, `BRIDGE_FORMAT = 11`):** Runs static Go (`gdrive`) and dynamic glibc (`gdocs`/`gslides`/`gsheets`/`gmail`) plugin CLIs on `x86_64` via `libloader.so` + `libseccomp_compat.so`, preserves `SSL_CERT_FILE`, provides an authenticated loopback Bionic DNS CONNECT proxy without mutating pinned binaries, and auto-repairs launchers on boot.
+            * **Rooted Device Support (Magisk `v31.1` / KernelSU Android 17 Binder-Safe):** Added piped-fd (`stdin=DEVNULL`) `su` fallback + optional `prefer_root` / `root: true` across `agy-mcp-android v1.3.1`, `RishExecutor.java`, and `ExecHandler.java` — avoiding Android 17 Binder PTY error `2147483646` while preserving Shizuku `rish` first on non-root devices.
+            * **`pkg` `Pre-Depends` Comma Fix (`env/pkg/lib/resolver.sh`) & Full Stack Hardening:** Fixes `cannot resolve dependency: zstd openssl (>= 1:4.1.1)` during `pkg install python`, plus `agy-daemon` `planModel` resolution, atomic `AssetUnpacker` over `0400` `rish_shizuku.dex`, Shizuku `START` boot nudge, and `agy-code-server` glibc `x86_64` `.node` addon repair.
+            * **Verified on `ubuntu-latest` CI:** Live `x86_64` pinned-TLS boot smoke test, zero-ARM64 ELF scan, `apksigner verify`, and SHA-256 checksums (`SHA256SUMS-x86_64.txt`).
