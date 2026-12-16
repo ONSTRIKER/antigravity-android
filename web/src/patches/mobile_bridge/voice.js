@@ -339,7 +339,14 @@ var voiceReconnectHistory = [];
 var voiceReconnectTimer = null;
 
 function findVoiceReconnectButton() {
-  if (!doc || !doc.querySelectorAll) return null;
+  if (!doc) return null;
+  if (typeof doc.querySelector === 'function') {
+    var byTestId = doc.querySelector('[data-testid="voice-mic-warning-reconnect"]');
+    if (byTestId && !byTestId.disabled && !isOwnBridgeElement(byTestId)) {
+      return byTestId;
+    }
+  }
+  if (!doc.querySelectorAll) return null;
   var buttons = doc.querySelectorAll('button, [role="button"]');
   for (var i = 0; i < buttons.length; i++) {
     var b = buttons[i];

@@ -779,3 +779,143 @@ function createMockDom() {
 
   console.log('test desktop_clipboard.js right-click & clipboard bridge: OK');
 }
+
+// ---------------------------------------------------------------------------
+// 6. Test patch_main.py 2.41+ i18n Appearance anchor, i18n base prefix & idempotency
+// ---------------------------------------------------------------------------
+{
+  const tmpFile = path.join(os.tmpdir(), `agy-i18n-main-${Date.now()}.js`);
+  const sampleSrc = [
+    'var rendered=[];',
+    'var H={createElement:(t,p,...c)=>{var n={t,p,c};rendered.push(n);return n;},useState:f=>[f(),()=>{}],useCallback:f=>f,Fragment:"F"};',
+    'var dU="s";var bU="g";var cU="r";var fU="sw";var EBc="sel";var jj={THEME_MODE:1,ENABLE_TERMINAL_SANDBOX:"e"};',
+    'var cfg={zKb:{"default":{prefValues:{[jj.ENABLE_TERMINAL_SANDBOX]:!0}}},sidebarComponent:{feature:{layout:"SIDEBAR"}},auxPaneComponent:{feature:{location:"sidebar",x:1}}};',
+    'function makeLocalWin(da){return {username:"u",sandboxAvailable:da?.config?.sandboxAvailable};}',
+    'function makeRemoteWin(a,b){return {...a,sandboxAvailable:b.sandboxAvailable};}',
+    'function checkCtx(a){return {d:a?.sandboxAvailable??!0,l:a?.sandboxAvailable!==!1};}',
+    'function adminEnforce(r,g,k){r&&g===!1&&(k[jj.ENABLE_TERMINAL_SANDBOX]=!0);}',
+    'function resolveBase(n){for(let i=0;i<1;i++){if(!n.pathname.endsWith("/main.js")||n.pathname.startsWith("//"))continue;let q=n.pathname.slice(0,-8);return q;}}',
+    'function row(a,b,c,f,g){return H.createElement(bU,null,H.createElement(cU,{label:f,labelId:c,description:g,rightElement:H.createElement(fU,{checked:b,onCheckedChange:()=>{}})}));}',
+    'function EmptyTheme(R){var z=1;return H.createElement(dU,{title:R,id:"theme"},null);}',
+    'function Earlier(f,g,m,S){return H.createElement(EBc,\n{label:S,value:g,options:f,onSelect:m});}',
+    'var Preview=(R,S,f,g,m)=>H.createElement(dU,{title:R,id:"theme"},H.createElement(EBc,{label:S,value:g,options:f,onSelect:m}));',
+    'function Helper(t){var y=1;return H.createElement(dU,{title:t});}',
+    'function App(a,b,f,g,m,R,S){var x=1;return H.createElement(H.Fragment,null,H.createElement(dU,{title:R,id:"theme"},H.createElement(bU,null,a(jj.THEME_MODE)&&H.createElement("div",{ref:b},H.createElement(EBc,\n{label:S,value:g,options:f,onSelect:m})))));}',
+    ''
+  ].join('\n');
+  fs.writeFileSync(tmpFile, sampleSrc, 'utf8');
+  try {
+    const py = process.platform === 'win32' ? 'python' : 'python3';
+    execFileSync(py, [path.join(WEB_DIR, 'patch_main.py'), tmpFile], { stdio: 'pipe' });
+    const patchedOnce = fs.readFileSync(tmpFile, 'utf8');
+    assert.ok(patchedOnce.includes('[jj.ENABLE_TERMINAL_SANDBOX]:!0'), 'Shared zKb preset table must remain intact for bK()/TKb() and cloud presets');
+    assert.ok(patchedOnce.includes('k[jj.ENABLE_TERMINAL_SANDBOX]=!0'), 'ENABLE_TERMINAL_SANDBOX imperative assignment must stay intact');
+    assert.ok(patchedOnce.includes('sandboxAvailable:!1'), 'Local windowConfiguration must advertise sandboxAvailable:!1');
+    assert.ok(patchedOnce.includes('layout:"RESPONSIVE"'), 'sidebar layout must be RESPONSIVE');
+    assert.ok(patchedOnce.includes('location:"responsive"'), 'auxPane location must be responsive');
+    assert.ok(patchedOnce.includes('Desktop Mode'), 'Desktop Mode toggle must be injected for i18n Appearance');
+    assert.ok(patchedOnce.includes('var [isDesktop,setIsDesktop]'), 'Desktop Mode state hook must be injected');
+    assert.ok(patchedOnce.includes('.replace(/\\/generated$/,"")'), 'i18n basePrefix must strip trailing /generated');
+
+    // Verify sandboxAvailable semantics, resolveBase, and scoped App injection in V8
+    const sandbox = {};
+    vm.runInNewContext(patchedOnce, sandbox);
+    assert.equal(sandbox.makeLocalWin({ config: { sandboxAvailable: true } }).sandboxAvailable, false);
+    assert.equal(sandbox.makeLocalWin(null).sandboxAvailable, false);
+    assert.equal(sandbox.makeRemoteWin({ sandboxAvailable: false }, { sandboxAvailable: true }).sandboxAvailable, true);
+    assert.equal(sandbox.makeRemoteWin({ sandboxAvailable: false }, {}).sandboxAvailable, false);
+    assert.deepEqual({ ...sandbox.checkCtx(null) }, { d: false, l: false });
+    assert.deepEqual({ ...sandbox.checkCtx({ sandboxAvailable: false }) }, { d: false, l: false });
+    assert.deepEqual({ ...sandbox.checkCtx({ sandboxAvailable: true }) }, { d: true, l: true });
+
+    assert.equal(sandbox.resolveBase({ pathname: '/generated/main.js' }), '');
+    assert.equal(sandbox.resolveBase({ pathname: '/main.js' }), '');
+    assert.equal(sandbox.resolveBase({ pathname: '/sub/generated/main.js' }), '/sub');
+
+    sandbox.rendered.length = 0;
+    sandbox.EmptyTheme('T');
+    sandbox.Helper('Other');
+    sandbox.Preview('P', 'Theme', [], 'dark', () => {});
+    sandbox.Earlier([], 'dark', () => {}, 'Theme');
+    assert.equal(
+      sandbox.rendered.some((n) => n.p && n.p.label === 'Desktop Mode'),
+      false,
+      'Desktop Mode must not be spliced into EmptyTheme, Preview, or Earlier'
+    );
+    sandbox.rendered.length = 0;
+    sandbox.App(() => true, {}, [], 'dark', () => {}, 'Внешний вид', 'Тема');
+    assert.equal(
+      sandbox.rendered.some((n) => n.p && n.p.label === 'Desktop Mode'),
+      true,
+      'Desktop Mode must render inside App without ReferenceError'
+    );
+
+    // Idempotent second run
+    execFileSync(py, [path.join(WEB_DIR, 'patch_main.py'), tmpFile], { stdio: 'pipe' });
+    assert.equal(fs.readFileSync(tmpFile, 'utf8'), patchedOnce, 'patch_main.py must be idempotent');
+  } finally {
+    try { fs.unlinkSync(tmpFile); } catch (_) {}
+  }
+  console.log('test patch_main.py 2.41+ i18n & basePrefix: OK');
+}
+
+// ---------------------------------------------------------------------------
+// 7. Test locale-independent Settings Android Tools injection & voice reconnect
+// ---------------------------------------------------------------------------
+{
+  const { windowObj, document, body } = createMockDom();
+  const observers = [];
+  windowObj.MutationObserver = class {
+    constructor(cb) { this.cb = cb; observers.push(this); }
+    observe() {}
+    disconnect() {}
+  };
+  const timers = [];
+  windowObj.setTimeout = (fn) => { timers.push(fn); return timers.length; };
+  windowObj.clearTimeout = () => {};
+
+  const mbCode = fs.readFileSync(path.join(GEN_DIR, 'patches', 'mobile_bridge.js'), 'utf8');
+  vm.runInNewContext(mbCode, windowObj);
+
+  // 7a. Localized Appearance card (id="theme", Russian text, zero English words)
+  const ruScreen = document.createElement('div');
+  const ruSec = document.createElement('div');
+  ruSec.id = 'theme';
+  const ruCard = document.createElement('div');
+  ruCard.className = 'agy-card';
+  ruCard.textContent = 'Внешний вид Тема Контраст Шрифт';
+  ruSec.appendChild(ruCard);
+  ruScreen.appendChild(ruSec);
+  body.appendChild(ruScreen);
+  assert.equal(windowObj.__agMobileBridge.injectSettingsControls(), true, 'Android Tools must inject into localized #theme section');
+  assert.ok(document.getElementById('ag-mb-settings-section'), 'Android Tools section must exist on localized Appearance screen');
+
+  // 7b. Localized Application card matched via inner #app-notification-settings (even when #remote-control is absent)
+  body.removeChild(ruScreen);
+  const frScreen = document.createElement('div');
+  const frSec = document.createElement('div');
+  const frCard = document.createElement('div');
+  frCard.className = 'agy-card';
+  const frRow = document.createElement('div');
+  frRow.id = 'app-notification-settings';
+  frRow.textContent = 'Notifications';
+  frCard.appendChild(frRow);
+  frSec.appendChild(frCard);
+  frScreen.appendChild(frSec);
+  body.appendChild(frScreen);
+  assert.equal(windowObj.__agMobileBridge.injectSettingsControls(), true, 'Android Tools must inject into localized Application card via #app-notification-settings');
+
+  // 7c. Localized voice reconnect button via data-testid
+  windowObj.__agMobileBridge.onVoiceServiceStateChanged({ active: true, muted: false });
+  const reconnectBtn = document.createElement('button');
+  reconnectBtn.setAttribute('data-testid', 'voice-mic-warning-reconnect');
+  reconnectBtn.textContent = 'Переподключить';
+  let clicked = 0;
+  reconnectBtn.click = () => { clicked += 1; };
+  body.appendChild(reconnectBtn);
+  for (const obs of observers) obs.cb([]);
+  while (timers.length) timers.shift()();
+  assert.equal(clicked, 1, 'Localized voice reconnect button must be auto-clicked via data-testid');
+
+  console.log('test mobile_bridge.js localized Settings & voice reconnect: OK');
+}

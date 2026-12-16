@@ -11,11 +11,15 @@ on:
       core_url:
         description: 'Upstream Linux x64 Antigravity tarball URL'
         required: false
-        default: 'https://storage.googleapis.com/antigravity-public/antigravity-hub/2.40.0-5902526466359296/linux-x64/Antigravity.tar.gz'
+        default: 'https://storage.googleapis.com/antigravity-public/antigravity-hub/2.41.1-6030960702128128/linux-x64/Antigravity.tar.gz'
+      core_sha256:
+        description: 'Expected lowercase SHA-256 of the upstream Antigravity.tar.gz (required when overriding core_url)'
+        required: false
+        default: 'd9ba40ffc6733c6ce19ce52e3dcb92c354505a8c20f1da7538b10d6591ca2839'
       core_version:
         description: 'CORE_VERSION override matching upstream tarball'
         required: false
-        default: '2.40.0'
+        default: '2.41.1'
 
 permissions:
   contents: write
@@ -73,13 +77,37 @@ jobs:
 
       - name: Fetch Official x86_64 Antigravity Core & Collect x86_64 glibc
         env:
-          CORE_URL: ${{ inputs.core_url || 'https://storage.googleapis.com/antigravity-public/antigravity-hub/2.40.0-5902526466359296/linux-x64/Antigravity.tar.gz' }}
+          CORE_URL_DEFAULT: 'https://storage.googleapis.com/antigravity-public/antigravity-hub/2.41.1-6030960702128128/linux-x64/Antigravity.tar.gz'
+          CORE_SHA256_DEFAULT: 'd9ba40ffc6733c6ce19ce52e3dcb92c354505a8c20f1da7538b10d6591ca2839'
+          LS_SHA256_DEFAULT: 'e90607877741d6830a11e9253c3b7ad367a4b1fe4da378e55b742f814a5be812'
+          CORE_URL_INPUT: ${{ inputs.core_url }}
+          CORE_SHA256_INPUT: ${{ inputs.core_sha256 }}
         run: |
           rm -rf tmp_x86_64
           mkdir -p tmp_x86_64/upstream tmp_x86_64/pkg tmp_x86_64/glibc/etc
 
+          CORE_URL="${CORE_URL_INPUT:-$CORE_URL_DEFAULT}"
+          CORE_SHA256="$(printf '%s' "${CORE_SHA256_INPUT:-$CORE_SHA256_DEFAULT}" | tr 'A-F' 'a-f')"
+
+          if ! [[ "$CORE_URL" =~ ^https://storage\.googleapis\.com/antigravity-public/[A-Za-z0-9._/-]+$ ]] || [[ "$CORE_URL" == *".."* ]]; then
+            echo "[FATAL] Refusing disallowed core_url (must be under https://storage.googleapis.com/antigravity-public/): $CORE_URL" >&2
+            exit 1
+          fi
+          if ! [[ "$CORE_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "[FATAL] Invalid core_sha256 (expected 64 hex chars): $CORE_SHA256" >&2
+            exit 1
+          fi
+          if [ "$CORE_URL" != "$CORE_URL_DEFAULT" ] && [ "$CORE_SHA256" = "$CORE_SHA256_DEFAULT" ]; then
+            echo "[FATAL] Custom core_url requires an explicit matching core_sha256 input!" >&2
+            exit 1
+          fi
+
           echo "[CI] Downloading $CORE_URL..."
-          curl -fsSL -o tmp_x86_64/Antigravity.tar.gz "$CORE_URL"
+          curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 \
+            --connect-timeout 30 --max-time 600 \
+            -o tmp_x86_64/Antigravity.tar.gz "$CORE_URL"
+          echo "[CI] Verifying Antigravity.tar.gz SHA-256..."
+          printf '%s  %s\n' "$CORE_SHA256" "tmp_x86_64/Antigravity.tar.gz" | sha256sum -c -
           tar -xzf tmp_x86_64/Antigravity.tar.gz -C tmp_x86_64/upstream
 
           echo "[CI] Searching for language_server binary..."
@@ -104,6 +132,10 @@ jobs:
           fi
 
           echo "[CI] Selected language_server: $LS_BIN ($LS_SIZE bytes)"
+          if [ "$CORE_URL" = "$CORE_URL_DEFAULT" ]; then
+            echo "[CI] Verifying extracted x86_64 language_server SHA-256..."
+            printf '%s  %s\n' "$LS_SHA256_DEFAULT" "$LS_BIN" | sha256sum -c -
+          fi
           file "$LS_BIN"
           ldd "$LS_BIN"
 
@@ -172,8 +204,10 @@ jobs:
 
       - name: Verify Core TLS Certificate Match
         env:
-          CORE_VERSION: ${{ inputs.core_version || '2.40.0' }}
+          CORE_VERSION_INPUT: ${{ inputs.core_version }}
         run: |
+          CORE_VERSION="${CORE_VERSION_INPUT:-$(grep '^CORE_VERSION=' config/app.env | cut -d= -f2)}"
+          test -n "$CORE_VERSION" || { echo "[FATAL] Missing CORE_VERSION!" >&2; exit 1; }
           CERT_FILE="app/src/main/res/raw/agy_core_cert.pem"
           mkdir -p tmp_x86_64/cert_home tmp_x86_64/cert_tmp tmp_x86_64/cert_home/.gemini/antigravity-app-ci
           chmod +x tmp_x86_64/glibc/* tmp_x86_64/pkg/language_server
@@ -230,8 +264,8 @@ jobs:
           echo "[CI] Live x64 cert $LIVE_FP"
 
           if [ "$EXPECTED_FP" != "$LIVE_FP" ]; then
-            echo "::warning::2.40.0 x86_64 TLS cert differs from repo $CERT_FILE; updating staged cert for APK build!"
-            cp -f tmp_x86_64/live_cert.pem "$CERT_FILE"
+            echo "::error::Core ${CORE_VERSION} x86_64 TLS cert fingerprint mismatch against pinned $CERT_FILE! Refusing to overwrite trust anchor." >&2
+            exit 1
           fi
 
           kill -TERM "$SERVER_PID" 2>/dev/null || true
@@ -285,11 +319,14 @@ jobs:
       - name: Build Native x86_64 APK
         env:
           TARGET_ARCH: x86_64
-          CORE_VERSION: ${{ inputs.core_version || '2.36.0' }}
+          CORE_VERSION_INPUT: ${{ inputs.core_version }}
           AGY_CORE_ARCHIVE: ${{ github.workspace }}/tmp_x86_64/language_server.tar.gz
           AGY_GLIBC_DIR: ${{ github.workspace }}/tmp_x86_64/glibc
           AGY_BOOTSTRAP_ZIP: ${{ github.workspace }}/tmp_x86_64/bootstrap-x86_64.zip
         run: |
+          export CORE_VERSION="${CORE_VERSION_INPUT:-$(grep '^CORE_VERSION=' config/app.env | cut -d= -f2)}"
+          test -n "$CORE_VERSION" || { echo "[FATAL] Missing CORE_VERSION!" >&2; exit 1; }
+          echo "[CI] Building with CORE_VERSION=${CORE_VERSION}"
           APP_VER="$(grep '^APP_VERSION_NAME=' config/app.env | cut -d= -f2)"
           APK_NAME="antigravity-v${APP_VER}.apk"
           echo "APP_VER=$APP_VER" >> "$GITHUB_ENV"
@@ -303,6 +340,8 @@ jobs:
           fi
 
       - name: Live x86_64 APK & Runtime Smoke Test
+        env:
+          CORE_VERSION_INPUT: ${{ inputs.core_version }}
         run: |
           rm -rf tmp_x86_64/apk_check tmp_x86_64/boot_check
           mkdir -p tmp_x86_64/apk_check tmp_x86_64/boot_check
@@ -336,6 +375,8 @@ jobs:
           test -f tmp_x86_64/apk_check/assets/runtime/lib/libseccomp_compat.so
           test ! -f tmp_x86_64/apk_check/assets/runtime/lib/liblse_compat.so
           test ! -f tmp_x86_64/apk_check/assets/env/overlay/lib/libtermux-exec.so
+          test -f tmp_x86_64/apk_check/assets/web/generated/main.js
+          test -f tmp_x86_64/apk_check/assets/web/i18n/en.json
           grep -q "PKG_ARCH=x86_64" tmp_x86_64/apk_check/assets/env/overlay/etc/pkg/repo.conf
 
           echo "[SMOKE] Verifying runtime manifest.json..."
@@ -362,7 +403,8 @@ jobs:
           echo "$HELP_OUT" | grep -q "Usage of"
 
           echo "[SMOKE] Booting patched APK assets/runtime live on HTTPS port 45198 with strict cert pin..."
-          CORE_VERSION_SMOKE="${{ inputs.core_version || '2.36.0' }}"
+          CORE_VERSION_SMOKE="${CORE_VERSION_INPUT:-$(grep '^CORE_VERSION=' config/app.env | cut -d= -f2)}"
+          test -n "$CORE_VERSION_SMOKE" || { echo "[FATAL] Missing CORE_VERSION_SMOKE!" >&2; exit 1; }
           mkdir -p tmp_x86_64/live_home/.gemini/antigravity-app tmp_x86_64/live_tmp
           env -i \
             HOME="$PWD/tmp_x86_64/live_home" \
@@ -446,6 +488,7 @@ jobs:
           body: |
             ### Native Intel `x86_64` Release (`com.agy`, Googlebook Core Ultra 5 — Magisk Root + Non-Root Ready)
 
+            * **Core & Web UI Upgraded to Google Antigravity `v2.41.1` (`APP_VERSION_CODE=30`, `CORE_VERSION=2.41.1`):** Native Intel `x86_64` `language_server` `2.41.1-6030960702128128` (`termux-glibc` + `libseccomp_compat.so`) and updated Web UI (`main.js`, `compiled_tailwind.css`, `jetbox.css`, `page_agent_bundle.js`, `page_facade_bundle.js`, `prism_bundle.js`, `prism-opencl.min.js`, `symbol-icon-theme.json`, plus 16 new `i18n/*.json` catalogs). Brings `v2.40.1`/`v2.41.1` disk write-amplification fixes (incremental background command logs and skipping redundant local DB writes), manual plan/quota refresh, Overview browser launcher, inline-widget **Add to Chat** quoting, enterprise browser URL allowlist enforcement, 4 new partner plugins, 13 improvements, and 26 fixes. Includes `patch_main.py` `chrome.i18n` `Appearance` (`id:"theme"`) call-bounded exact-offset hook splicing, local `sandboxAvailable:!1` host flag (keeping shared `zKb` presets intact for `!sandboxSupported` guards and cloud/remote hosts), `/generated` → `/` i18n catalog prefix normalization, `LocalAssetServer.java` canonical-path-checked `generated/i18n/` → `i18n/` fallback, locale-independent DOM anchors in `controls.js` (`#theme`, `#app-notification-settings`, etc.) and `voice.js`, deterministic `CoreInstaller.isWebExtracted()` marker checking `generated/main.js` + `i18n/en.json`, and SHA-256-pinned / fail-closed TLS verification in `build-x86_64.yml`.
             * **Core & Web UI Upgraded to Google Antigravity `v2.40.0` (`APP_VERSION_CODE=29`, `CORE_VERSION=2.40.0`):** Native Intel `x86_64` `language_server` `2.40.0` (`termux-glibc` + `libseccomp_compat.so`) and updated Web UI (`main.js`, `compiled_tailwind.css`, `audio_processor.js`, `diff_worker.js`, `workers/shiki_worker.js`) with Personal Gemini API Keys (`Settings → Models → API Keys`), Conversation Forking, redesigned status-grouped sidebar, instant settings search, artifact comments, scroll-to-top, auto conversation resumption, native `.ipynb` viewer, `window.process` boot polyfill, and `ENABLE_TERMINAL_SANDBOX` preset suppression.
             * **Universal Marketplace Plugin CLI Runner (`agy-plugin-exec`, `BRIDGE_FORMAT = 11`):** Runs static Go (`gdrive`) and dynamic glibc (`gdocs`/`gslides`/`gsheets`/`gmail`) plugin CLIs on `x86_64` via `libloader.so` + `libseccomp_compat.so`, preserves `SSL_CERT_FILE`, provides an authenticated loopback Bionic DNS CONNECT proxy without mutating pinned binaries, and auto-repairs launchers on boot.
             * **Rooted Device Support (Magisk `v31.1` / KernelSU Android 17 Binder-Safe):** Added piped-fd (`stdin=DEVNULL`) `su` fallback + optional `prefer_root` / `root: true` across `agy-mcp-android v1.3.1`, `RishExecutor.java`, and `ExecHandler.java` — avoiding Android 17 Binder PTY error `2147483646` while preserving Shizuku `rish` first on non-root devices.

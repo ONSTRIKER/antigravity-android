@@ -100,7 +100,7 @@ graph TD
   4. Скрытие сплэша происходит только по сигналу первого рендера из JavaScript (`window.Android.onUiReady()`), исключая мерцание белого экрана.
 - **`LocalAssetServer`**:
   - Перехватывает вызовы `shouldInterceptRequest` в `AgyWebViewClient` для Same-Origin адреса `https://127.0.0.1:<port>/*`.
-  - Статические файлы (`files/web/*`) отдаются напрямую из локального хранилища приложения с заголовком `Cache-Control: no-store, no-cache, must-revalidate` (исключая залипание старых JS/CSS после обновления APK поверх), не нагружая Go-сервер ядра. RPC и веб-сокеты (`/exa.*`, `/jetski.*`, streaming) прозрачно пропускаются к ядру.
+  - Статические файлы (`files/web/*`) отдаются напрямую из локального хранилища приложения с заголовком `Cache-Control: no-store, no-cache, must-revalidate` (исключая залипание старых JS/CSS после обновления APK поверх), не нагружая Go-сервер ядра. Запросы `generated/i18n/*` при отсутствии файла безопасно перенаправляются на `i18n/*` (с проверкой канонического пути внутри `files/web/`) для совместимости с загрузчиком локализаций `2.41+`. RPC и веб-сокеты (`/exa.*`, `/jetski.*`, streaming) прозрачно пропускаются к ядру.
 - **Поддержка складных экранов (Foldables / Galaxy Z Fold Cover & Inner Displays)**:
   - В `AndroidManifest.xml` включены `android:resizeableActivity="true"`, `android.max_aspect=3.0` и `android.supports_size_changes=true`, а `MainActivity.onConfigurationChanged` выполняет синхронизацию `requestLayout()` и CSS-переменных `--agy-vvh`/`--agy-vvw` при переключении между внешним и внутренним экранами без перезапуска сессии.
 - **`AppHtmlInjector`**:

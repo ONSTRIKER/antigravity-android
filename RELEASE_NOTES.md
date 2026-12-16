@@ -1,12 +1,22 @@
-# Antigravity for Android v2.16.0-x86_64
+# Antigravity for Android v2.17.0-x86_64
 
 ## Спецификация пакетов релиза
 
 | Файл пакета | Идентификатор приложения | Порт рантайма | Описание |
 | :--- | :--- | :--- | :--- |
-| **`antigravity-v2.16.0-x86_64.apk`** | `com.agy` | 45157 | Нативная сборка Intel `x86_64` (Googlebook Core Ultra 5, `core v2.40.0`, `termux-glibc` + `libseccomp_compat.so`, `agy-plugin-exec`, `pkg` Pre-Depends fix, Magisk piped-fd `su` + Shizuku, Full VS Code IDE + Offline Monaco). |
+| **`antigravity-v2.17.0-x86_64.apk`** | `com.agy` | 45157 | Нативная сборка Intel `x86_64` (Googlebook Core Ultra 5, `core v2.41.1`, `termux-glibc` + `libseccomp_compat.so`, `agy-plugin-exec`, `pkg` Pre-Depends fix, Magisk piped-fd `su` + Shizuku, Full VS Code IDE + Offline Monaco). |
 | **`antigravity.apk`** | `com.agy` | 45157 | Стандартная ARM64 редакция (`aarch64`, Galaxy Z Fold 8 / Android phones). |
 | **`SHA256SUMS-x86_64.txt`** | — | — | Криптографические контрольные суммы бинарных файлов. |
+
+---
+
+## Изменения и исправления (v2.17.0-x86_64)
+
+* **Обновление ядра и веб-интерфейса до официального Google Antigravity `v2.41.1` (`APP_VERSION_CODE=30`, `CORE_VERSION=2.41.1`, `2.41.1-6030960702128128`):**
+  * Нативное Intel `x86_64` ядро `2.41.1` (`termux-glibc` + `libseccomp_compat.so`) и обновленный Web UI (`main.js`, `compiled_tailwind.css`, `jetbox.css`, `page_agent_bundle.js`, `page_facade_bundle.js`, `prism_bundle.js`, `prism/components/prism-opencl.min.js`, `symbols-icons/symbol-icon-theme.json`, плюс 16 новых каталогов `web/i18n/*.json`).
+  * Включает исправления избыточной записи на диск из `v2.40.1`/`v2.41.1`, ручное обновление плана/квот, запуск браузера из Overview, цитирование **Add to Chat** из inline-виджетов, строгое соблюдение корпоративных списков URL, 4 новых партнёрских плагина, 13 улучшений и 26 исправлений.
+  * **Поддержка `chrome.i18n` и локально-независимые якоря:** нормализован префикс `i18n` (`/generated/i18n/` → `/i18n/`), добавлен безопасный fallback `generated/i18n/` → `i18n/` в `LocalAssetServer.java`, обновлен якорь **Desktop Mode** в `web/patch_main.py` (`id:"theme"`, ограничение окна по скобкам, точная подстановка по смещениям, флаг `sandboxAvailable:!1` для локального хоста с сохранением общей таблицы пресетов `zKb` и облачных/удалённых проектов), а `controls.js` и `voice.js` переведены на DOM-якоря (`#theme`, `#app-notification-settings` и др., `data-testid="voice-mic-warning-reconnect"`).
+  * **Исправление `CoreInstaller.isWebExtracted()` и усиление CI (`build-x86_64.yml`):** проверка веб-ассетов переведена на детерминированный маркер (`runtimeHash:versionCode:lastUpdate`) с проверкой `generated/main.js` и `i18n/en.json`; в `build-x86_64.yml` добавлена проверка SHA-256 архива и `language_server`, белый список URL, fail-closed проверка TLS-сертификата и чтение `CORE_VERSION` из `config/app.env` вместо устаревшего `2.36.0`.
 
 ---
 

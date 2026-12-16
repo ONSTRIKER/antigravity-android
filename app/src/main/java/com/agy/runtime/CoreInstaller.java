@@ -49,10 +49,11 @@ public final class CoreInstaller {
         } else {
             Log.i(TAG, "runtime up to date (manifest hash matched); skipping extract");
         }
-        if (!isWebExtracted(rm)) {
+        String webToken = buildWebMarkerToken(rm, expectedHash);
+        if (!upToDate || !isWebExtracted(rm, webToken)) {
             try {
                 AssetUnpacker.unpackTree(ctx.getAssets(), RuntimePaths.WEB_ASSET, rm.getWebDir());
-                writeMarker(rm.getWebDir(), RuntimePaths.WEB_MARKER);
+                writeMarker(rm.getWebDir(), RuntimePaths.WEB_MARKER, webToken);
             } catch (IOException e) {
                 throw new IllegalStateException(
                         "cannot unpack assets/web into " + rm.getWebDir()
@@ -107,21 +108,40 @@ public final class CoreInstaller {
         }
     }
 
-    private static boolean isWebExtracted(RuntimeManager rm) {
-        File marker = new File(rm.getWebDir(), RuntimePaths.WEB_MARKER);
-        if (!marker.isFile() || !new File(rm.getWebDir(), "main.js").isFile()) {
-            return false;
+    private static String buildWebMarkerToken(RuntimeManager rm, String runtimeHash) {
+        if (runtimeHash == null || runtimeHash.isEmpty()) {
+            return "";
         }
         try {
             long lastUpdate = rm.appContext().getPackageManager()
                     .getPackageInfo(rm.appContext().getPackageName(), 0).lastUpdateTime;
-            if (marker.lastModified() < lastUpdate) {
-                Log.i(TAG, "APK updated; refreshing assets/web");
+            return runtimeHash + ":" + RuntimeConfig.APP_VERSION_CODE + ":" + lastUpdate;
+        } catch (Exception e) {
+            Log.w(TAG, "cannot read package info for web marker: " + e.getMessage());
+            return "";
+        }
+    }
+
+    private static boolean isWebExtracted(RuntimeManager rm, String expectedToken) {
+        if (expectedToken == null || expectedToken.isEmpty()) {
+            return false;
+        }
+        File marker = new File(rm.getWebDir(), RuntimePaths.WEB_MARKER);
+        if (!marker.isFile()
+                || !new File(rm.getWebDir(), "generated/main.js").isFile()
+                || !new File(rm.getWebDir(), "i18n/en.json").isFile()) {
+            return false;
+        }
+        try (java.io.FileInputStream fis = new java.io.FileInputStream(marker)) {
+            String actual = com.agy.util.IoUtil.readAll(fis, "UTF-8").trim();
+            if (!expectedToken.equals(actual)) {
+                Log.i(TAG, "APK or runtime updated; refreshing assets/web");
                 return false;
             }
-        } catch (Exception ignored) {
+            return true;
+        } catch (Exception e) {
+            return false;
         }
-        return true;
     }
 
     private static void writeMarker(File dir, String name) {
