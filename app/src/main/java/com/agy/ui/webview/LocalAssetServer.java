@@ -50,6 +50,19 @@ public final class LocalAssetServer {
                     && !canonicalTarget.equals(canonicalWeb)) {
                 return null;
             }
+            // Fallback for 2.41+ i18n catalog requests when main.js derives "/generated"
+            // as its script base prefix instead of web root.
+            if (!target.isFile() && relPath.startsWith("generated/i18n/")) {
+                File i18nDir = new File(webDir, "i18n");
+                File fallback = new File(webDir, relPath.substring("generated/".length()));
+                String canonicalI18n = i18nDir.getCanonicalPath();
+                String canonicalFallback = fallback.getCanonicalPath();
+                if (canonicalI18n.startsWith(canonicalWeb + File.separator)
+                        && canonicalFallback.startsWith(canonicalI18n + File.separator)
+                        && fallback.isFile() && fallback.canRead()) {
+                    target = fallback;
+                }
+            }
         } catch (Exception e) {
             return null;
         }

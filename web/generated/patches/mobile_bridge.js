@@ -1209,7 +1209,14 @@ var voiceReconnectHistory = [];
 var voiceReconnectTimer = null;
 
 function findVoiceReconnectButton() {
-  if (!doc || !doc.querySelectorAll) return null;
+  if (!doc) return null;
+  if (typeof doc.querySelector === 'function') {
+    var byTestId = doc.querySelector('[data-testid="voice-mic-warning-reconnect"]');
+    if (byTestId && !byTestId.disabled && !isOwnBridgeElement(byTestId)) {
+      return byTestId;
+    }
+  }
+  if (!doc.querySelectorAll) return null;
   var buttons = doc.querySelectorAll('button, [role="button"]');
   for (var i = 0; i < buttons.length; i++) {
     var b = buttons[i];
@@ -3610,6 +3617,18 @@ function findSettingsInjectionHost() {
     var section = card.parentNode;
     var screen = section && section.parentNode ? section.parentNode : null;
     if (!screen || screen === doc.body || screen === doc.documentElement) continue;
+
+    // Match locale-independent 2.41+ Appearance / Application DOM anchors before
+    // falling back to English heading text so localized catalogs keep Android Tools.
+    var isSettingsAnchor = (section && (section.id === 'theme'
+      || section.id === 'general-interface-layout'
+      || section.id === 'remote-control'))
+      || (typeof card.querySelector === 'function'
+        && !!card.querySelector('#appearance-contrast, #appearance-font, #appearance-font-size'));
+    if (isSettingsAnchor) {
+      preferredHost = screen;
+      break;
+    }
 
     var txt = ((card.textContent || '') + ' ' + (section.textContent || '') + ' ' + (screen.textContent || '')).slice(0, 800);
     if (/\b(Appearance|Application)\b/.test(txt) && /\b(Theme|Contrast|Font|General|Remote Control|Updates|Desktop Mode)\b/.test(txt)) {

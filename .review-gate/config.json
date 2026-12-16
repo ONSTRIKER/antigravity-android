@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "enabled": true,
+  "targets": [
+    {
+      "name": "app",
+      "path": ".",
+      "include": [],
+      "exclude": [],
+      "required": true,
+      "protected": []
+    }
+  ],
+  "gate": {
+    "gitPush": "protected",
+    "protectedBranches": [
+      "main",
+      "master",
+      "prod",
+      "production",
+      "live",
+      "release"
+    ],
+    "extraDeployPatterns": [],
+    "ignoreDeployPatterns": []
+  },
+  "review": {
+    "threshold": "major",
+    "depth": "auto",
+    "blockOnOld": false,
+    "requireSelfcheck": true,
+    "authGuards": [],
+    "maxPacketChars": 110000
+  },
+  "tools": {
+    "epicCheck": "auto",
+    "forgeCheck": "auto",
+    "ruff": "auto",
+    "shellcheck": "auto"
+  }
+}

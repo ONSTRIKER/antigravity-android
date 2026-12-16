@@ -1,4 +1,4 @@
-# Antigravity for Android v2.16.0
+# Antigravity for Android v2.17.0
 
 ## Спецификация пакетов релиза
 
@@ -7,6 +7,17 @@
 | **`antigravity.apk`** | `com.agy` | 45157 | Стандартная редакция с оригинальными проверками Google (чистая версия без модификаций кода аутентификации). |
 | **`antigravity-region-bypass.apk`** | `com.agy` | 45157 | Редакция с обходом проверки учетных записей (позволяет авторизоваться под аккаунтами, блокируемыми со стороны Google; требует наличия сетевого туннеля/VPN). |
 | **`SHA256SUMS.txt`** | — | — | Криптографические контрольные суммы бинарных файлов. |
+
+---
+
+## Изменения и исправления (v2.17.0)
+
+* **Обновление ядра и веб-интерфейса до официального Google Antigravity `v2.41.1` (`CORE_VERSION=2.41.1`, `2.41.1-6030960702128128`, `APP_VERSION_CODE=30`):**
+  * Обновлены `language_server` (`2.40.0` → `2.41.1` для ARM64 и Intel `x86_64`) и веб-ресурсы (`main.js`, `compiled_tailwind.css`, `jetbox.css`, `page_agent_bundle.js`, `page_facade_bundle.js`, `prism_bundle.js`, `prism/components/prism-opencl.min.js`, `symbols-icons/symbol-icon-theme.json`), а также добавлены 16 новых каталогов локализации `web/i18n/*.json`.
+  * Включает исправления избыточной записи на диск из `v2.40.1`/`v2.41.1` (инкрементальная дозапись логов фоновых команд и пропуск повторных записей в локальную БД), ручное обновление плана/квот, запуск встроенного браузера из панели Overview, цитирование **Add to Chat** из inline-виджетов, строгое соблюдение корпоративных списков разрешённых URL, 4 новых партнёрских плагина, 13 улучшений и 26 исправлений.
+  * **Обновление `modules/patches/groups/failfast/crash_suppressor.py`:** обновлены ARMv8.0-A сигнатуры `TARGET_CPU` и `TARGET_ATOMIC`/`REPLACEMENT_ATOMIC` в секции `.text` под `2.41.1` (все 8/8 групп ELF-патчей пройдены и верифицированы).
+  * **Поддержка `chrome.i18n` в `web/patch_main.py`, `mobile_bridge` и `LocalAssetServer.java`:** нормализован префикс загрузки каталогов `i18n` при подключении `./generated/main.js` (`/generated/i18n/` → `/i18n/`), добавлен безопасный fallback `generated/i18n/` → `i18n/` с проверкой канонического пути в `LocalAssetServer.java`, обновлен якорь инъекции **Desktop Mode** в `Appearance` под идентификаторы `chrome.i18n` (`id:"theme"`) с точной подстановкой по смещениям и ограничением `ENABLE_TERMINAL_SANDBOX` только на литералы пресетов (`:`), а `controls.js` (`Android Tools` в настройках) и `voice.js` (авто-переподключение голоса) переведены на локально-независимые DOM-якоря (`#theme`, `#general-interface-layout`, `#remote-control`, `data-testid="voice-mic-warning-reconnect"`).
+  * **Исключение лишней распаковки веб-ассетов (`CoreInstaller.isWebExtracted`):** проверка переведена с исключённого при сборке `main.js` на `generated/main.js` и `i18n/en.json`, устраняя повторную распаковку `47.6 МБ` при каждом холодном запуске.
 
 ---
 

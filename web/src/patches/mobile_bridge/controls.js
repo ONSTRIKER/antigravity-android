@@ -521,6 +521,18 @@ function findSettingsInjectionHost() {
     var screen = section && section.parentNode ? section.parentNode : null;
     if (!screen || screen === doc.body || screen === doc.documentElement) continue;
 
+    // Match locale-independent 2.41+ Appearance / Application DOM anchors before
+    // falling back to English heading text so localized catalogs keep Android Tools.
+    var isSettingsAnchor = (section && (section.id === 'theme'
+      || section.id === 'general-interface-layout'
+      || section.id === 'remote-control'))
+      || (typeof card.querySelector === 'function'
+        && !!card.querySelector('#appearance-contrast, #appearance-font, #appearance-font-size'));
+    if (isSettingsAnchor) {
+      preferredHost = screen;
+      break;
+    }
+
     var txt = ((card.textContent || '') + ' ' + (section.textContent || '') + ' ' + (screen.textContent || '')).slice(0, 800);
     if (/\b(Appearance|Application)\b/.test(txt) && /\b(Theme|Contrast|Font|General|Remote Control|Updates|Desktop Mode)\b/.test(txt)) {
       preferredHost = screen;

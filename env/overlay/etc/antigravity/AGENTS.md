@@ -82,11 +82,11 @@ Six curated skills are automatically seeded into `$HOME/.gemini/config/skills/` 
 
 ## 4. Mobile Host Capabilities (Voice, Share Sheet, Extra-Keys, Local Preview)
 
-- **Voice Mode, Live Voice Call & Native Dictation:** Android `RECORD_AUDIO` and `MODIFY_AUDIO_SETTINGS` permissions support v2.40.0's built-in Live Voice Call (`/voice/ws` + `AudioWorklet`) backed by `VoiceForegroundService` (audio focus, speakerphone, persistent Mute/Stop notification controls) plus a one-tap native Android `SpeechRecognizer` Voice Dictation button in Quick Controls.
+- **Voice Mode, Live Voice Call & Native Dictation:** Android `RECORD_AUDIO` and `MODIFY_AUDIO_SETTINGS` permissions support v2.41.1's built-in Live Voice Call (`/voice/ws` + `AudioWorklet`) backed by `VoiceForegroundService` (audio focus, speakerphone, persistent Mute/Stop notification controls) plus a one-tap native Android `SpeechRecognizer` Voice Dictation button in Quick Controls.
 - **Android Share Sheet:** Antigravity registers `ACTION_SEND` and `ACTION_SEND_MULTIPLE` (text, images, and files). Shared files are copied into app cache (`cacheDir/shared/`) and delivered directly to the chat composer (or staged in a tap-to-paste banner).
 - **Native Extra-Keys Bar & Quick Controls:** A toggleable native accessory bar above the soft keyboard provides `ESC`, `TAB`, sticky `CTRL`, arrows (`↑`, `↓`, `←`, `→`), `/`, `@`, `|`, and `~` for both xterm terminals (ANSI/control bytes) and chat slash commands / `@` mentions.
 - **Safe Localhost Live Preview & Embedded Dual-Mode IDE (`agy-code-server` + Offline Monaco):** Local dev servers bound to `127.0.0.1` / `localhost` can be previewed via loopback iframes or `LocalPreviewDialog` (no native `AndroidBridge` exposed). Full VS Code (`code-server` on `127.0.0.1:18080`) + instant Offline Monaco switcher (`0.52.2`, Ask Agent `Ctrl+L`) is docked via the right-edge `IDE` tab or `Ctrl+Shift+E` / `Alt+I`.
-- **Multi-Agent Swarms (`/swarm`), Conversation Forking, Personal Gemini API Keys & Remote Sessions (v2.40.0):** Built-in `native_swarm`, Personal Gemini API Keys (`Settings -> Models -> API Keys`), Conversation Forking, native `.ipynb` viewer, and universal Marketplace CLI plugin runner (`agy-plugin-exec`) work natively alongside Android seed skills.
+- **Multi-Agent Swarms (`/swarm`), Conversation Forking, Personal Gemini API Keys & Remote Sessions (v2.41.1):** Built-in `native_swarm`, Personal Gemini API Keys (`Settings -> Models -> API Keys`), Conversation Forking, manual plan/quota refresh, inline-widget Add to Chat quoting, Overview browser launcher, reduced background disk writes, native `.ipynb` viewer, and universal Marketplace CLI plugin runner (`agy-plugin-exec`) work natively alongside Android seed skills.
 
 ---
 

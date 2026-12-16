@@ -56,9 +56,10 @@ sequenceDiagram
 web/
 ├── build.sh                      # Баш-оркестратор сборщика фрагментов и патчера
 ├── src.manifest                  # Декларативный манифест сборки web/generated/**
-├── patch_main.py                 # Патчер upstream main.js (Desktop Mode, RESPONSIVE сайдбар для Fold/узких экранов, отключение enableTerminalSandbox)
+├── patch_main.py                 # Патчер upstream main.js (Desktop Mode, RESPONSIVE сайдбар, disable enableTerminalSandbox, нормализация префикса i18n)
 ├── index.html                    # Корневой HTML-шаблон хоста приложения
-├── main.js                       # Исходный (upstream) обфусцированный бандл React UI (~9.9 МБ)
+├── main.js                       # Исходный (upstream) обфусцированный бандл React UI (~14.9 МБ)
+├── i18n/                         # Каталоги локализации chrome.i18n (2.41+, 16 JSON-файлов)
 ├── jetbox.css                    # Стили специфичных контролов и терминала
 ├── compiled_tailwind.css         # Базовый скомпилированный бандл Tailwind CSS
 ├── prism_bundle.js               # Бандл подсветки синтаксиса PrismJS (defer)

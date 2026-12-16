@@ -89,7 +89,9 @@ def _apply_structural_fixes(content):
     changed = []
 
     next_c = content.replace("enableTerminalSandbox:!0", "enableTerminalSandbox:!1")
-    next_c = re.sub(r"(\.ENABLE_TERMINAL_SANDBOX\]\s*[:=]\s*)!0\b", r"\1!1", next_c)
+    # Restrict to ':' preset literals so imperative admin-enforcement assignments
+    # (e.g. g===!1 && (k[ENABLE_TERMINAL_SANDBOX]=!0)) are not turned into loops.
+    next_c = re.sub(r"(\.ENABLE_TERMINAL_SANDBOX\]\s*:\s*)!0\b", r"\1!1", next_c)
     if next_c != content:
         content = next_c
         changed.append("sandbox=off")
@@ -121,6 +123,28 @@ def _apply_structural_fixes(content):
         repl = f"{sw_match.group(1)}({v}<240?256:{v}>456?456:{v}){sw_match.group(4)}"
         content = content[: sw_match.start()] + repl + content[sw_match.end() :]
         changed.append("sidebarWidth=clamped")
+
+    # 2.41+ i18n catalog URL derivation strips "/main.js" from the <script> src.
+    # Because index.html loads "./generated/main.js", strip the trailing "/generated"
+    # segment so locales resolve to "/i18n/<locale>.json" instead of "/generated/i18n/...".
+    if '.replace(/\\/generated$/,"")' not in content:
+        i18n_re = re.compile(
+            r'(pathname\.endsWith\("/main\.js"\)\|\|'
+            + IDENT_RE
+            + r'\.pathname\.startsWith\("//"\)\)continue;(?:let|var|const)\s+'
+            + IDENT_RE
+            + r'='
+            + IDENT_RE
+            + r'\.pathname\.slice\(0,-8\))(?=[;,\s])'
+        )
+        next_c, i18n_count = i18n_re.subn(
+            lambda m: m.group(1) + '.replace(/\\/generated$/,"")',
+            content,
+            count=1,
+        )
+        if i18n_count:
+            content = next_c
+            changed.append("i18nBase=root")
 
     return content, changed
 
@@ -175,34 +199,107 @@ def patch_main(file_path):
         return True
 
     # 1. JSX Theme element injection: find Theme element in Appearance
+    #    Supports both literal labels (<=2.40) and i18n identifier props (2.41+).
+    #    Record exact byte/char offsets so later splicing never hits an earlier
+    #    coincidental match in the bundle.
     theme_idx = content.find('{label:"Theme"')
+    anchor_idx = theme_idx
     theme_match = None
+    theme_start = None
+    theme_end = None
+    id_abs_end = None
+    used_i18n_id = False
     react_id = None
     if theme_idx != -1:
         window_start = max(0, theme_idx - 100)
         window_end = min(len(content), theme_idx + 500)
         window_text = content[window_start:window_end]
         theme_pattern = re.compile(
-            r"(" + IDENT_RE + r")\.createElement\((" + IDENT_RE + r'),\{label:"Theme",.*?onSelect:' + IDENT_RE + r"\}\)",
-            re.S,
+            r"(" + IDENT_RE + r")\.createElement\((" + IDENT_RE + r'),\s*\{label:"Theme",.*?onSelect:' + IDENT_RE + r"\}\)",
+            re.DOTALL,
         )
         theme_match = theme_pattern.search(window_text)
         if theme_match:
             react_id = theme_match.group(1)
+            theme_start = window_start + theme_match.start()
+            theme_end = window_start + theme_match.end()
+
+    if not theme_match:
+        # Anchor with a literal search before regex matching to avoid O(N) scan
+        # overhead on a 15 MB minified bundle when starting with IDENT_RE.
+        id_marker = ',id:"theme"}'
+        id_pattern = re.compile(
+            r"(" + IDENT_RE + r")\.createElement\(" + IDENT_RE + r',\s*\{title:(?:"Appearance"|' + IDENT_RE + r'),id:"theme"\}'
+        )
+        id_pos = 0
+        while True:
+            id_pos = content.find(id_marker, id_pos)
+            if id_pos == -1:
+                break
+            id_win_start = max(0, id_pos - 120)
+            id_win = content[id_win_start : id_pos + len(id_marker)]
+            id_match = id_pattern.search(id_win)
+            if id_match:
+                abs_start = id_win_start + id_match.start()
+                abs_end = id_win_start + id_match.end()
+                cand_react = id_match.group(1)
+                window_text = content[abs_start : min(len(content), abs_end + 600)]
+                i18n_theme_pattern = re.compile(
+                    re.escape(cand_react)
+                    + r"\.createElement\(("
+                    + IDENT_RE
+                    + r"),\s*\{label:"
+                    + IDENT_RE
+                    + r",(?:[^{}]|\{[^{}]*\})*?onSelect:"
+                    + IDENT_RE
+                    + r"\}\)",
+                    re.DOTALL,
+                )
+                cand_theme = i18n_theme_pattern.search(window_text)
+                if cand_theme:
+                    anchor_idx = abs_start
+                    id_abs_end = abs_end
+                    used_i18n_id = True
+                    react_id = cand_react
+                    theme_match = cand_theme
+                    theme_start = abs_start + cand_theme.start()
+                    theme_end = abs_start + cand_theme.end()
+                    break
+            id_pos += len(id_marker)
 
     # 2. State hook anchor in Appearance component:
     hook_anchor = None
-    if react_id and theme_idx != -1:
-        app_window_start = max(0, theme_idx - 400)
-        app_window = content[app_window_start:theme_idx]
-        ret_pattern = re.compile(
-            r"(;return\s+" + re.escape(react_id) + r'\.createElement\([^;]{0,220}\{title:"Appearance"(?:,id:"theme")?\})'
-        )
-        ret_match = ret_pattern.search(app_window)
-        if ret_match:
-            hook_anchor = ret_match.group(1)
+    hook_start = None
+    hook_end = None
+    if react_id and theme_start is not None:
+        if used_i18n_id and id_abs_end is not None:
+            app_window_start = max(0, anchor_idx - 500)
+            app_window = content[app_window_start:id_abs_end]
+            ret_pattern = re.compile(
+                r"(;return\s+"
+                + re.escape(react_id)
+                + r'\.createElement\([^;]{0,220}\{title:(?:"Appearance"|'
+                + IDENT_RE
+                + r'),id:"theme"\})'
+            )
+        else:
+            app_window_start = max(0, theme_start - 400)
+            app_window = content[app_window_start:theme_start]
+            ret_pattern = re.compile(
+                r"(;return\s+"
+                + re.escape(react_id)
+                + r'\.createElement\([^;]{0,220}\{title:"Appearance"(?:,id:"theme")?\})'
+            )
+        ret_matches = list(ret_pattern.finditer(app_window))
+        if ret_matches:
+            ret_match = ret_matches[-1]
+            cand_end = app_window_start + ret_match.end()
+            if (not used_i18n_id or cand_end == id_abs_end) and cand_end <= theme_start:
+                hook_anchor = ret_match.group(1)
+                hook_start = app_window_start + ret_match.start()
+                hook_end = cand_end
 
-    if not hook_anchor:
+    if not hook_anchor and theme_start is not None and not used_i18n_id:
         hook_pattern = re.compile(
             r"(var\s+"
             + IDENT_RE
@@ -220,15 +317,28 @@ def patch_main(file_path):
             + IDENT_RE
             + r"=>\{.*?\};)"
         )
-        hook_match = hook_pattern.search(content)
-        if hook_match:
+        hook_match = hook_pattern.search(content, 0, theme_start)
+        if hook_match and hook_match.end() <= theme_start:
             hook_anchor = hook_match.group(1)
+            hook_start = hook_match.start()
+            hook_end = hook_match.end()
 
     item_comp, switch_comp = (
         _detect_setting_components(content, react_id) if react_id else (None, None)
     )
 
-    if not hook_anchor or not theme_match or not react_id or not item_comp or not switch_comp:
+    if (
+        not hook_anchor
+        or hook_start is None
+        or hook_end is None
+        or not theme_match
+        or theme_start is None
+        or theme_end is None
+        or hook_end > theme_start
+        or not react_id
+        or not item_comp
+        or not switch_comp
+    ):
         if content != orig_content:
             _write_verified(file_path, content)
         print(
@@ -253,15 +363,20 @@ def patch_main(file_path):
     else:
         injected_hook = hook_code + hook_anchor
 
-    orig_theme = theme_match.group(0)
+    orig_theme = content[theme_start:theme_end]
     injected_theme = (
         orig_theme
         + f',{react_id}.createElement({item_comp},{{label:"Desktop Mode",description:"Use desktop workspace layout and user agent",'
         + f"rightElement:{react_id}.createElement({switch_comp},{{checked:isDesktop,onCheckedChange:onDesktopToggle}})}})"
     )
 
-    patched = content.replace(hook_anchor, injected_hook, 1)
-    patched = patched.replace(orig_theme, injected_theme, 1)
+    patched = (
+        content[:hook_start]
+        + injected_hook
+        + content[hook_end:theme_start]
+        + injected_theme
+        + content[theme_end:]
+    )
 
     wrote, msg = _write_verified(file_path, patched)
     if wrote:
