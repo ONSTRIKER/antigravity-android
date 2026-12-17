@@ -19,6 +19,8 @@ import java.util.regex.Matcher;
 public final class TermuxPrefixRewriter {
 
     private static final String TAG = "TermuxPrefixRewriter";
+    private static final long MAX_REWRITE_BYTES = 4L * 1024L * 1024L;
+    private static final int HEADER_PROBE_BYTES = 512;
 
     private TermuxPrefixRewriter() {
     }
@@ -58,6 +60,20 @@ public final class TermuxPrefixRewriter {
     }
 
     private static boolean rewriteFile(File file, String newPrefix) {
+        long len = file.length();
+        if (len < EnvPaths.PREFIX_MARKER.length() || len > MAX_REWRITE_BYTES) {
+            return false;
+        }
+        byte[] head = new byte[HEADER_PROBE_BYTES];
+        int headLen;
+        try (InputStream in = new FileInputStream(file)) {
+            headLen = IoUtil.readFully(in, head);
+        } catch (IOException e) {
+            return false;
+        }
+        if (headLen <= 0 || isBinaryPrefix(head, headLen)) {
+            return false;
+        }
         byte[] full;
         try (InputStream in = new FileInputStream(file)) {
             full = IoUtil.readAllBytes(in);
@@ -78,5 +94,18 @@ public final class TermuxPrefixRewriter {
             return false;
         }
         return AtomicFileWriter.writeBytes(file, replaced.getBytes(StandardCharsets.ISO_8859_1));
+    }
+
+    private static boolean isBinaryPrefix(byte[] data, int len) {
+        if (len >= 4
+                && data[0] == 0x7f && data[1] == 'E' && data[2] == 'L' && data[3] == 'F') {
+            return true;
+        }
+        for (int i = 0; i < len; i++) {
+            if (data[i] == 0) {
+                return true;
+            }
+        }
+        return false;
     }
 }

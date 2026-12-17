@@ -16,11 +16,16 @@ function isRowReadyForKey(row) {
   return false;
 }
 
-function openSubmenu(row) {
+function openSubmenu(row, optionSelector) {
   var now = Date.now();
-  if (now - state.lastOpenAt < CONFIG.reopenGuardMs) return;
+  if (state.lastOpenRow === row && now - state.lastOpenAt < CONFIG.reopenGuardMs) return;
+  state.lastOpenRow = row;
   state.lastOpenAt = now;
   state.opens++;
+
+  function isOpen() {
+    return optionsOpen(optionSelector, row);
+  }
 
   if (typeof state.cancelPendingOpen === 'function') {
     state.cancelPendingOpen();
@@ -29,7 +34,7 @@ function openSubmenu(row) {
   focusQuietly(row);
   dispatchPointerSequence(row);
 
-  if (optionsOpen()) return;
+  if (isOpen()) return;
 
   var done = false;
   var observer = null;
@@ -57,7 +62,7 @@ function openSubmenu(row) {
 
   function tryArrow() {
     if (done) return;
-    if (optionsOpen()) {
+    if (isOpen()) {
       cleanup();
       return;
     }
@@ -71,7 +76,7 @@ function openSubmenu(row) {
 
   function onFocus() {
     if (done) return;
-    if (optionsOpen()) {
+    if (isOpen()) {
       cleanup();
       return;
     }
@@ -93,7 +98,7 @@ function openSubmenu(row) {
       try {
         observer = new MutationObserver(function () {
           if (done) return;
-          if (optionsOpen()) {
+          if (isOpen()) {
             cleanup();
             return;
           }

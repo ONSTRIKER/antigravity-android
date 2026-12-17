@@ -17,6 +17,9 @@ var CONFIG = {
   effortGroup: '[data-testid="model-selector-effort-group"]',
   effortOption: '[data-testid="model-selector-effort-option"]',
   modelItem: '[data-testid="model-selector-item"]',
+  agentSubmenu: '[data-testid="agent-selector-submenu"]',
+  agentOption: '[data-testid="agent-selector-option"]',
+  agentChip: '[data-testid="selected-agent-chip"]',
   menuItemRole: '[role="menuitem"]',
   // observer root
   root: '#root',
@@ -24,7 +27,8 @@ var CONFIG = {
   fallbackDelayMs: 70,
   retryDelayMs: 260,
   maxWaitMs: 600,
-  reopenGuardMs: 400
+  reopenGuardMs: 400,
+  tapSwallowMs: 1000
 };
 
 /**
@@ -33,9 +37,11 @@ var CONFIG = {
 var state = {
   installed: false,
   hasTouch: false,
+  lastPointerType: '',
   rows: 0,
   groups: 0,
   lastOpenAt: 0,
+  lastOpenRow: null,
   opens: 0,
   observer: null,
   scanTimer: 0,
@@ -55,9 +61,15 @@ function detectTouch() {
   return false;
 }
 
-function optionsOpen() {
+function optionsOpen(optionSelector, row) {
   try {
-    return document.querySelectorAll(CONFIG.effortOption).length > 0;
+    if (row && row.getAttribute) {
+      var expanded = row.getAttribute('aria-expanded');
+      if (expanded === 'false') return false;
+      if (expanded === 'true') return true;
+    }
+    var sel = optionSelector || CONFIG.effortOption;
+    return document.querySelectorAll(sel).length > 0;
   } catch (_) {
     return false;
   }
@@ -131,11 +143,16 @@ function isRowReadyForKey(row) {
   return false;
 }
 
-function openSubmenu(row) {
+function openSubmenu(row, optionSelector) {
   var now = Date.now();
-  if (now - state.lastOpenAt < CONFIG.reopenGuardMs) return;
+  if (state.lastOpenRow === row && now - state.lastOpenAt < CONFIG.reopenGuardMs) return;
+  state.lastOpenRow = row;
   state.lastOpenAt = now;
   state.opens++;
+
+  function isOpen() {
+    return optionsOpen(optionSelector, row);
+  }
 
   if (typeof state.cancelPendingOpen === 'function') {
     state.cancelPendingOpen();
@@ -144,7 +161,7 @@ function openSubmenu(row) {
   focusQuietly(row);
   dispatchPointerSequence(row);
 
-  if (optionsOpen()) return;
+  if (isOpen()) return;
 
   var done = false;
   var observer = null;
@@ -172,7 +189,7 @@ function openSubmenu(row) {
 
   function tryArrow() {
     if (done) return;
-    if (optionsOpen()) {
+    if (isOpen()) {
       cleanup();
       return;
     }
@@ -186,7 +203,7 @@ function openSubmenu(row) {
 
   function onFocus() {
     if (done) return;
-    if (optionsOpen()) {
+    if (isOpen()) {
       cleanup();
       return;
     }
@@ -208,7 +225,7 @@ function openSubmenu(row) {
       try {
         observer = new MutationObserver(function () {
           if (done) return;
-          if (optionsOpen()) {
+          if (isOpen()) {
             cleanup();
             return;
           }
@@ -240,17 +257,73 @@ function openSubmenu(row) {
 }
 
 /**
- * patches/touch_model_menu/register.js - capture-phase row handlers.
+ * patches/touch_model_menu/register.js - capture-phase row & agent picker handlers.
  */
+function installPointerTracker() {
+  if (state.pointerTrackerInstalled) return;
+  state.pointerTrackerInstalled = true;
+  var track = function (ev) {
+    if (!ev || ev.__agTouchSynthetic) return;
+    if (typeof ev.pointerType === 'string' && ev.pointerType) {
+      state.lastPointerType = ev.pointerType;
+    }
+  };
+  try {
+    document.addEventListener('pointerdown', track, true);
+    document.addEventListener('pointermove', track, true);
+  } catch (_) {}
+}
+
+function isMouseEvent(event) {
+  if (!event) return false;
+  if (typeof event.pointerType === 'string' && event.pointerType) {
+    return event.pointerType === 'mouse';
+  }
+  return state.lastPointerType === 'mouse';
+}
+
 function makeHandler(row) {
   return function (event) {
     if (event.__agTouchSynthetic) return;
     if (typeof event.button === 'number' && event.button !== 0) return;
-    // Cancel the select-default in the capture phase, before React sees it.
+    // Hardware mouse clicks on hybrid touchscreen laptops (e.g. Lenovo AI Mouse)
+    // must pass straight through to React so clicking a Gemini model selects it!
+    if (isMouseEvent(event) || !state.hasTouch) {
+      row.__agTouchOpeningGesture = false;
+      return;
+    }
+    var type = event.type;
+    var now = Date.now();
+    // A new pointerdown always starts a new gesture; clear any stale swallow flag.
+    if (type === 'pointerdown') {
+      row.__agTouchOpeningGesture = false;
+    } else if (row.__agTouchOpeningGesture && (now - (row.__agTouchOpeningAt || 0) < CONFIG.tapSwallowMs)) {
+      // Suppress the trailing mousedown/click from the same first tap that
+      // expanded the row on pointerdown so it does not select the default model.
+      if (type === 'click') {
+        row.__agTouchOpeningGesture = false;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation();
+      return;
+    } else {
+      row.__agTouchOpeningGesture = false;
+    }
+    // On touch, once this row's effort submenu is already expanded, let a second
+    // tap pass through to select the model instead of swallowing taps forever.
+    try {
+      if (row.getAttribute('aria-expanded') === 'true') return;
+    } catch (_) {}
+    // Cancel the select-default on first finger tap so the effort submenu opens.
+    if (type === 'pointerdown' || type === 'mousedown') {
+      row.__agTouchOpeningGesture = true;
+      row.__agTouchOpeningAt = now;
+    }
     event.preventDefault();
     event.stopPropagation();
     event.stopImmediatePropagation();
-    openSubmenu(row);
+    openSubmenu(row, CONFIG.effortOption);
   };
 }
 
@@ -262,6 +335,46 @@ function registerRow(row) {
   row.addEventListener('mousedown', handler, true);
   row.addEventListener('click', handler, true);
   state.rows++;
+  return true;
+}
+
+function registerAgentSubmenu(el) {
+  if (!el || el.__agAgentSubmenuManaged) return false;
+  el.__agAgentSubmenuManaged = true;
+  el.addEventListener('click', function (event) {
+    if (event.__agTouchSynthetic) return;
+    if (typeof event.button === 'number' && event.button !== 0) return;
+    try {
+      if (el.getAttribute('aria-expanded') === 'true') return;
+    } catch (_) {}
+    openSubmenu(el, CONFIG.agentOption);
+  }, false);
+  return true;
+}
+
+function registerAgentChip(chip) {
+  if (!chip || chip.__agAgentChipManaged) return false;
+  chip.__agAgentChipManaged = true;
+  try { chip.style.cursor = 'pointer'; } catch (_) {}
+  chip.addEventListener('click', function (event) {
+    if (event.__agTouchSynthetic) return;
+    var root = (chip.closest && chip.closest('[data-agent-composer-root], [data-testid="input-box-bottom-toolbar"]')) || document;
+    var trigger = root.querySelector ? root.querySelector(CONFIG.trigger) : null;
+    if (!trigger && document.querySelector) trigger = document.querySelector(CONFIG.trigger);
+    if (!trigger) return;
+    event.preventDefault();
+    event.stopPropagation();
+    try {
+      var md = new MouseEvent('mousedown', { bubbles: true, cancelable: true, composed: true, button: 0, buttons: 1 });
+      md.__agTouchSynthetic = true;
+      trigger.dispatchEvent(md);
+      var mu = new MouseEvent('mouseup', { bubbles: true, cancelable: true, composed: true, button: 0, buttons: 0 });
+      mu.__agTouchSynthetic = true;
+      trigger.dispatchEvent(mu);
+    } catch (_) {
+      try { trigger.click(); } catch (_2) {}
+    }
+  }, false);
   return true;
 }
 
@@ -286,6 +399,20 @@ function scan() {
     var row = (group.closest && group.closest(CONFIG.menuItemRole)) || group.parentElement || group;
     registerRow(row);
   }
+
+  try {
+    var agentRows = document.querySelectorAll(CONFIG.agentSubmenu);
+    for (var j = 0; j < agentRows.length; j++) {
+      registerAgentSubmenu(agentRows[j]);
+    }
+  } catch (_) {}
+
+  try {
+    var chips = document.querySelectorAll(CONFIG.agentChip);
+    for (var k = 0; k < chips.length; k++) {
+      registerAgentChip(chips[k]);
+    }
+  } catch (_) {}
 }
 
 function scheduleScan() {
@@ -304,19 +431,15 @@ function install() {
   state.hasTouch = detectTouch();
   state.installed = true;
 
-  if (!state.hasTouch) {
-    console.log('[agTouchModelMenu] no touch input detected; patch is a no-op.');
-    return;
-  }
-
+  installPointerTracker();
   scan();
 
-  var root = document.querySelector(CONFIG.root) || document.body || document.documentElement;
+  var root = document.body || document.documentElement;
   if (window.MutationObserver && root) {
     state.observer = new MutationObserver(scheduleScan);
     state.observer.observe(root, { childList: true, subtree: true });
   }
-  console.log('[agTouchModelMenu] active (rows=' + state.rows + ').');
+  console.log('[agTouchModelMenu] active (hasTouch=' + state.hasTouch + ', rows=' + state.rows + ').');
 }
 
 /**

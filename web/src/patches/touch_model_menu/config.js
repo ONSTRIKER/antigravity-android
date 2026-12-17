@@ -16,6 +16,9 @@ var CONFIG = {
   effortGroup: '[data-testid="model-selector-effort-group"]',
   effortOption: '[data-testid="model-selector-effort-option"]',
   modelItem: '[data-testid="model-selector-item"]',
+  agentSubmenu: '[data-testid="agent-selector-submenu"]',
+  agentOption: '[data-testid="agent-selector-option"]',
+  agentChip: '[data-testid="selected-agent-chip"]',
   menuItemRole: '[role="menuitem"]',
   // observer root
   root: '#root',
@@ -23,5 +26,6 @@ var CONFIG = {
   fallbackDelayMs: 70,
   retryDelayMs: 260,
   maxWaitMs: 600,
-  reopenGuardMs: 400
+  reopenGuardMs: 400,
+  tapSwallowMs: 1000
 };

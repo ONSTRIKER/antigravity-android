@@ -6,17 +6,13 @@ function install() {
   state.hasTouch = detectTouch();
   state.installed = true;
 
-  if (!state.hasTouch) {
-    console.log('[agTouchModelMenu] no touch input detected; patch is a no-op.');
-    return;
-  }
-
+  installPointerTracker();
   scan();
 
-  var root = document.querySelector(CONFIG.root) || document.body || document.documentElement;
+  var root = document.body || document.documentElement;
   if (window.MutationObserver && root) {
     state.observer = new MutationObserver(scheduleScan);
     state.observer.observe(root, { childList: true, subtree: true });
   }
-  console.log('[agTouchModelMenu] active (rows=' + state.rows + ').');
+  console.log('[agTouchModelMenu] active (hasTouch=' + state.hasTouch + ', rows=' + state.rows + ').');
 }

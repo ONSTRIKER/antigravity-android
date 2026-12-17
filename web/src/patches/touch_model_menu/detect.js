@@ -11,9 +11,15 @@ function detectTouch() {
   return false;
 }
 
-function optionsOpen() {
+function optionsOpen(optionSelector, row) {
   try {
-    return document.querySelectorAll(CONFIG.effortOption).length > 0;
+    if (row && row.getAttribute) {
+      var expanded = row.getAttribute('aria-expanded');
+      if (expanded === 'false') return false;
+      if (expanded === 'true') return true;
+    }
+    var sel = optionSelector || CONFIG.effortOption;
+    return document.querySelectorAll(sel).length > 0;
   } catch (_) {
     return false;
   }

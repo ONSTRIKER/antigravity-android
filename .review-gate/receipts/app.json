@@ -1,41 +1,41 @@
 {
   "tool": "review-gate",
-  "version": "1.2.2",
+  "version": "1.2.3",
   "schema": 1,
   "target": "app",
   "path": ".",
   "verdict": "pass",
   "kind": "review",
-  "fingerprint": "ef614d03c01ecce6ead2a7d026129460f8a647ec0eb5e5a6430e66f21361582e",
-  "digest": "ef614d03c01ecce6",
-  "at": "2026-12-16T20:23:02.223Z",
-  "host": "android-fold8",
-  "run": "de4363f83c",
+  "fingerprint": "e36c8038bb3fec366704e8eed1005c3a1ef921d84f0871bfd080acb130203a92",
+  "digest": "e36c8038bb3fec36",
+  "at": "2026-12-17T02:53:45.187Z",
+  "host": "googlebook-ultra5",
+  "run": "eb4afd1465",
   "git": {
-    "head": "ddc32c5c2acc33aa1feaae5dd5e9410475a40927",
+    "head": "38e883ce2f88432cf04b0f209bfa2af75de8a513",
     "branch": "x86_64-port"
   },
   "scope": {
     "mode": "diff",
-    "base": "61933a7937b786bd",
-    "filesChanged": 35,
-    "linesChanged": 33863,
-    "linesAdded": 16263,
-    "linesRemoved": 17600,
-    "functionsChanged": 520,
+    "base": "7577ce76325508f8",
+    "filesChanged": 1,
+    "linesChanged": 29,
+    "linesAdded": 29,
+    "linesRemoved": 0,
+    "functionsChanged": 0,
     "filesRemoved": 0
   },
   "counts": {
     "blocking": 0,
-    "other": 9,
+    "other": 0,
     "alreadyThere": 6,
     "waived": 0,
-    "dismissed": 4,
+    "dismissed": 0,
     "bySeverity": {
       "blocker": 0,
       "major": 0,
-      "minor": 8,
-      "note": 1
+      "minor": 0,
+      "note": 0
     }
   },
   "coverage": {
@@ -65,169 +65,36 @@
     ],
     "python": "checked with Python 3.14.10",
     "toolsRan": [
-      "forge-check",
       "ruff",
       "shellcheck",
       "bash -n"
     ],
     "toolsNotRun": {
-      "epic-check": "not installed here"
+      "epic-check": "gave no JSON (exit null, ETIMEDOUT)",
+      "forge-check": "gave no JSON (exit null, ETIMEDOUT)"
     }
   },
   "reviewers": [
     {
-      "packet": "logic+contracts-1",
+      "packet": "all",
       "lenses": [
-        "logic",
-        "contracts"
+        "all"
       ],
-      "mode": "unknown",
-      "model": null,
-      "selfcheck": "pass",
-      "findings": 1,
-      "attempts": 1
-    },
-    {
-      "packet": "safety+resilience-1",
-      "lenses": [
-        "safety",
-        "resilience"
-      ],
-      "mode": "unknown",
-      "model": null,
-      "selfcheck": "pass",
-      "findings": 2,
-      "attempts": 1
-    },
-    {
-      "packet": "logic+contracts-2",
-      "lenses": [
-        "logic",
-        "contracts"
-      ],
-      "mode": "unknown",
-      "model": null,
-      "selfcheck": "pass",
-      "findings": 1,
-      "attempts": 1
-    },
-    {
-      "packet": "safety+resilience-2",
-      "lenses": [
-        "safety",
-        "resilience"
-      ],
-      "mode": "unknown",
-      "model": null,
-      "selfcheck": "pass",
-      "findings": 2,
-      "attempts": 1
-    },
-    {
-      "packet": "logic+contracts-3",
-      "lenses": [
-        "logic",
-        "contracts"
-      ],
-      "mode": "unknown",
-      "model": null,
+      "mode": "subagent",
+      "model": "gemini-4-neon-medium",
       "selfcheck": "pass",
       "findings": 0,
-      "attempts": 1
-    },
-    {
-      "packet": "safety+resilience-3",
-      "lenses": [
-        "safety",
-        "resilience"
-      ],
-      "mode": "unknown",
-      "model": null,
-      "selfcheck": "pass",
-      "findings": 0,
-      "attempts": 1
-    },
-    {
-      "packet": "logic+contracts-4",
-      "lenses": [
-        "logic",
-        "contracts"
-      ],
-      "mode": "unknown",
-      "model": null,
-      "selfcheck": "pass",
-      "findings": 0,
-      "attempts": 1
-    },
-    {
-      "packet": "safety+resilience-4",
-      "lenses": [
-        "safety",
-        "resilience"
-      ],
-      "mode": "unknown",
-      "model": null,
-      "selfcheck": "pass",
-      "findings": 0,
-      "attempts": 1
-    },
-    {
-      "packet": "logic+contracts-5",
-      "lenses": [
-        "logic",
-        "contracts"
-      ],
-      "mode": "unknown",
-      "model": null,
-      "selfcheck": "pass",
-      "findings": 0,
-      "attempts": 1
-    },
-    {
-      "packet": "safety+resilience-5",
-      "lenses": [
-        "safety",
-        "resilience"
-      ],
-      "mode": "unknown",
-      "model": null,
-      "selfcheck": "pass",
-      "findings": 2,
-      "attempts": 1
-    },
-    {
-      "packet": "logic+contracts-6",
-      "lenses": [
-        "logic",
-        "contracts"
-      ],
-      "mode": "unknown",
-      "model": null,
-      "selfcheck": "pass",
-      "findings": 4,
-      "attempts": 1
-    },
-    {
-      "packet": "safety+resilience-6",
-      "lenses": [
-        "safety",
-        "resilience"
-      ],
-      "mode": "unknown",
-      "model": null,
-      "selfcheck": "pass",
-      "findings": 4,
       "attempts": 1
     }
   ],
   "verification": {
-    "how": "done, but the hook did not record who wrote the verdicts",
-    "packets": 2,
-    "confirmed": 8,
-    "refuted": 4,
+    "how": "nothing needed verifying",
+    "packets": 0,
+    "confirmed": 0,
+    "refuted": 0,
     "uncertain": 0
   },
-  "depth": "standard",
+  "depth": "light",
   "files": {
     ".github/workflows/build-and-release.yml": "aa7e34d31eab31d14cab11eea9b371604c0976ae61effc745de6d2153a2db16b",
     ".github/workflows/build-x86_64.yml": "cb4a25c145abc600d50ade63903f1ab1d5fa144d84d953754390aab43386d66a",
@@ -281,7 +148,7 @@
     "app/src/main/java/com/agy/install/TarPath.java": "5ef0f1ae89d895cafdaa2b977c06fa2dae5aa4c692f691cfbd3ff4ad0a33b809",
     "app/src/main/java/com/agy/install/TarRunner.java": "e027c721bcf160f6b1a1e2fd82eeca0d8042bf83bf0b03dddc54977898ddda84",
     "app/src/main/java/com/agy/install/TermuxHooksRemover.java": "4701e6862663fd13cca5b2388f97a902794bb232381a8735898079c906509506",
-    "app/src/main/java/com/agy/install/TermuxPrefixRewriter.java": "c667a6937034d0e7852b7e5886432869534488abe395f8828341b8c873792fe7",
+    "app/src/main/java/com/agy/install/TermuxPrefixRewriter.java": "f83b25f0a4fc1d5a07092d5e139dd5d70a1608dab6b06b39d01b9bc3c90d4acd",
     "app/src/main/java/com/agy/install/TermuxShebangRewriter.java": "c1af58b25bd8d15593e8ec964b1e4fe37b3c40617988b6c4f0d085bdb7d906c1",
     "app/src/main/java/com/agy/install/TermuxSymlinkFixer.java": "00e165a365ef571e0573bcfc4cd37c3bcaa665d92ddd42421928f4d64362eef1",
     "app/src/main/java/com/agy/install/TextFileDetector.java": "452ded0ce100244dd39b882967a916dc6fc26fb65ef849f7a273f3a59b758d84",
@@ -561,7 +428,7 @@
     "web/generated/patches/mobile_bridge.js": "bd286935ff180d46cd2631a06a3bd4735a0bf79b2c2c726468fa9e57e94edec0",
     "web/generated/patches/startup_ready.js": "5d7d86edfdd9c7abd4ff1ec7e55e0058419b6eec99bac9f05bf6fad3a9cbbb7f",
     "web/generated/patches/theme_sync.js": "39a874224dd034ab2f082009b443e931724c66f77ff9ab1e8284e467a75d278b",
-    "web/generated/patches/touch_model_menu.js": "4aac43f95123039d45a381f0597f5ef551dc1ffd8d1e2449a0ea8e4c024998a6",
+    "web/generated/patches/touch_model_menu.js": "5a7ab5fc2a58dc395598df99641bbfe8c55e61e6d31d6066259b487f15721404",
     "web/generated/patches/web_optimizations.js": "9185e3903cff1a38e4754744611c9728ca1b700efcaeda0c5266df9424a3c8f9",
     "web/i18n/de.json": "b602db219db42da2b2cc9f05da23bdb0df55feca317b724a0849d437f7aaa54b",
     "web/i18n/en-XA.json": "a9d796f138c82d47c11299122aed19b047bb70e01b9c3e24fbb4cdaacbdbbc2a",
@@ -893,14 +760,14 @@
     "web/src/patches/theme_sync/notify.js": "5d55a2a42896739de3bf558df732c33f51853af5fcf01013991d3bdcbcfdd9d3",
     "web/src/patches/theme_sync/public-api.js": "f160a9c0967436855be3851123d7935e5a0cc4e55b4336a685df8957de1304a9",
     "web/src/patches/theme_sync/resolve.js": "066e17eba7e0a8afc0f26ef676b8ddbeccd0b6472b6453cd5ba682f251ccfce1",
-    "web/src/patches/touch_model_menu/config.js": "9ff76da421c7c347b245eccf6c4639d0656e14b8af7eeecfdfd1b1e76d26a402",
-    "web/src/patches/touch_model_menu/detect.js": "35608edd2ad7540bfc5d7b8cc7b532b0e0664effd3fecc9173340616df271451",
-    "web/src/patches/touch_model_menu/install.js": "d7a365c924c5c100c5d4ea5886271e13f155c2ce0c7fddeee13b5ac3e5c80305",
-    "web/src/patches/touch_model_menu/open.js": "136a052ad3e18d9b88fd7855de680e0677e6828bec6b87d159b9edfa12476d10",
+    "web/src/patches/touch_model_menu/config.js": "70a6c4535cbc5aca7d3ca7f500cb0f3603cbb5e02c4dbe871647177dbed69dcf",
+    "web/src/patches/touch_model_menu/detect.js": "de09fbb476c1e9631cdcaf422f2950c91d5ac2a0ea6e60f1c7d0e405cad63e58",
+    "web/src/patches/touch_model_menu/install.js": "1d4bc09a027c6f423debafe2823ae0bc146bfa95d83404f2ead0b133e8433847",
+    "web/src/patches/touch_model_menu/open.js": "de5ed08eca6f70c5775cab6edfe5a613cfff156246107e2970156155196aef00",
     "web/src/patches/touch_model_menu/public-api.js": "bb70f08c6846d0de5ebcae7f313057491ba429a15a471d00e53074a1398b7684",
-    "web/src/patches/touch_model_menu/register.js": "e9cff1bad046175e34a9183c939bbc1e839d4f855d12a23b52d917481f16f6ad",
-    "web/src/patches/touch_model_menu/scan.js": "780db717d13c11b094a41997d3c8b85c5b14b60020799d6470f8699aaa5c05ee",
-    "web/src/patches/touch_model_menu/state.js": "4f0b79f55a7633c2d3c5a0aee83f53437b54a6424b68643503696a0aae320412",
+    "web/src/patches/touch_model_menu/register.js": "b3338fc45bcfd6047325e7f9fdc8f1f05d9a0151b960713bb641245b2e34c9b0",
+    "web/src/patches/touch_model_menu/scan.js": "bb15e85535106bc75c6ae4861cec00fce14539e9a92422db3f496b10e210b29a",
+    "web/src/patches/touch_model_menu/state.js": "15a26922c3aa1c7887d4c92fff0501f16b100be9627889660648ead272d9da94",
     "web/src/patches/touch_model_menu/synth.js": "0bf431e6a254319efaf3482a81418ea48b6d79982d5c56ff16fd111cf0f98e72",
     "web/src/patches/web_optimizations/gpu.js": "96310f03f7a2ae9dbf455ea18bfa67d10bc4ade1fe0e39c78a3051f2923d5021",
     "web/src/patches/web_optimizations/public-api.js": "875b3e857e003997d8a144ee1a9fe74bd72319bb430515ac1496eb697f53cedd",
@@ -915,21 +782,12 @@
     "web/workers/shiki_worker.js": "7dad82b8b97216be9e8446872df5fe061f9512973544b477475229e5cb7f8c55"
   },
   "known": [
-    "03ea1c5b78ed443b",
-    "07dbb1302d02940d",
-    "1a9c0b4cd5e8d864",
-    "2f37618965d0b047",
-    "3120c8f02d5dec01",
     "3445b2a27666cc6d",
     "3e920ae5d933986d",
-    "6809b5e2503c04a9",
     "696a6e09051f74fc",
-    "81362eb583e5fdca",
-    "b2261f1f6807b8df",
     "b60123462a4e595f",
     "e2cd93751227bd5d",
-    "f62605a5581ae019",
-    "fe581df9f77e90bc"
+    "f62605a5581ae019"
   ],
-  "seal": "cb19ce34a887ff61c0941fcf5fa1a37c978982216e041c150369f658b402c546"
+  "seal": "5e7b4d560c1d563800aaec597947e337759cc19ddac228a833a247f68307ae5e"
 }
